@@ -32,7 +32,8 @@ export default function PlantationModule({ onOpenGeoStudio }) {
     addPlantation,
     pologens,
     trees,
-    activeRole
+    activeRole,
+    activeFarmerId
   } = useEnterprise();
 
   // Active Tab: 'PLOTS' (Default) | 'HIERARCHY' | 'SURVEY_ASSETS'
@@ -70,10 +71,12 @@ export default function PlantationModule({ onOpenGeoStudio }) {
     jamabandiHash: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'
   });
 
-  // Filtered collections
+  // Filtered collections (strictly scoped to logged-in farmer when activeRole === 'FARMER')
+  const effectiveFarmerFilter = activeRole === 'FARMER' && activeFarmerId ? activeFarmerId : selectedFarmerId;
+
   const filteredPlantations = useMemo(() => {
     return plantations.filter(p => {
-      const matchesFarmer = selectedFarmerId === 'ALL' || p.farmerId === selectedFarmerId;
+      const matchesFarmer = effectiveFarmerFilter === 'ALL' || p.farmerId === effectiveFarmerFilter;
       const matchesCluster = selectedCluster === 'ALL' || p.cluster === selectedCluster;
       const q = searchQuery.toLowerCase().trim();
       const matchesSearch = !q ||
@@ -84,23 +87,23 @@ export default function PlantationModule({ onOpenGeoStudio }) {
         (p.district && p.district.toLowerCase().includes(q));
       return matchesFarmer && matchesCluster && matchesSearch;
     });
-  }, [plantations, selectedFarmerId, selectedCluster, searchQuery]);
+  }, [plantations, effectiveFarmerFilter, selectedCluster, searchQuery]);
 
   const filteredPologens = useMemo(() => {
     return pologens.filter(plg => {
-      const matchesFarmer = selectedFarmerId === 'ALL' || plg.farmerId === selectedFarmerId;
+      const matchesFarmer = effectiveFarmerFilter === 'ALL' || plg.farmerId === effectiveFarmerFilter;
       const matchesCluster = selectedCluster === 'ALL' || plg.cluster === selectedCluster;
       return matchesFarmer && matchesCluster;
     });
-  }, [pologens, selectedFarmerId, selectedCluster]);
+  }, [pologens, effectiveFarmerFilter, selectedCluster]);
 
   const filteredTrees = useMemo(() => {
     return trees.filter(t => {
-      const matchesFarmer = selectedFarmerId === 'ALL' || t.farmerId === selectedFarmerId;
+      const matchesFarmer = effectiveFarmerFilter === 'ALL' || t.farmerId === effectiveFarmerFilter;
       const matchesCluster = selectedCluster === 'ALL' || t.cluster === selectedCluster;
       return matchesFarmer && matchesCluster;
     });
-  }, [trees, selectedFarmerId, selectedCluster]);
+  }, [trees, effectiveFarmerFilter, selectedCluster]);
 
   // Aggregate metrics
   const totalHectares = useMemo(() => {

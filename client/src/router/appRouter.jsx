@@ -24,6 +24,7 @@ import FarmerApprovalModule from '../components/modules/FarmerApprovalModule';
 import DashboardModule from '../components/modules/DashboardModule';
 import FarmerModule from '../components/modules/FarmerModule';
 import FarmerHarvestHistoryModule from '../components/modules/FarmerHarvestHistoryModule';
+import FarmerProfileModule from '../components/modules/FarmerProfileModule';
 import PlantationModule from '../components/modules/PlantationModule';
 import FieldInspectionModule from '../components/modules/FieldInspectionModule';
 import FieldGeoTaggingStudio from '../components/FieldGeoTaggingStudio';
@@ -248,6 +249,14 @@ function FarmerHarvestHistoryRoute() {
   );
 }
 
+function FarmerProfileRoute() {
+  return (
+    <RoleGuardedRoute moduleId="FARMER_PROFILE">
+      <FarmerProfileModule />
+    </RoleGuardedRoute>
+  );
+}
+
 function FarmerRegisterRoute() {
   const { appNavigate } = useFlowDemonstrator();
   return (
@@ -387,6 +396,7 @@ const farmersRegisterRoute = createRoute({ getParentRoute: () => rootRoute, path
 const farmerApprovalsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/farmer/approvals', component: FarmerApprovalsRoute });
 const farmersApprovalsRoute = createRoute({ getParentRoute: () => rootRoute, path: '/farmers/approvals', component: FarmerApprovalsRoute });
 const farmerHarvestHistoryRoute = createRoute({ getParentRoute: () => rootRoute, path: '/farmer/harvest-history', component: FarmerHarvestHistoryRoute });
+const farmerProfileRoute = createRoute({ getParentRoute: () => rootRoute, path: '/farmer/profile', component: FarmerProfileRoute });
 
 // Plantation & GIS
 const plantationRoute = createRoute({ getParentRoute: () => rootRoute, path: '/plantation', component: PlantationRoute });
@@ -729,6 +739,7 @@ const routeTree = rootRoute.addChildren([
   farmerApprovalsRoute,
   farmersApprovalsRoute,
   farmerHarvestHistoryRoute,
+  farmerProfileRoute,
   plantationRoute,
   plantationsRoute,
   plotRoute,

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useEnterprise } from '../../context/EnterpriseContext';
 import { QRCodeSVG } from 'qrcode.react';
 import jsQR from 'jsqr';
+import PhotoViewerModal from '../common/PhotoViewerModal';
 import {
   QrCode,
   Search,
@@ -61,6 +62,7 @@ export default function TraceabilityModule({ initialSearchQuery }) {
   );
   const [traceResult, setTraceResult] = useState(null);
   const [isOfficerMode, setIsOfficerMode] = useState(false);
+  const [photoViewer, setPhotoViewer] = useState(null);
 
   // Live Camera & File QR Scanner State
   const [isScannerOpen, setIsScannerOpen] = useState(false);
@@ -704,9 +706,25 @@ export default function TraceabilityModule({ initialSearchQuery }) {
                               {t.gpsLatitude?.toFixed ? `${t.gpsLatitude.toFixed(4)}° N, ${t.gpsLongitude?.toFixed(4)}° E` : `${t.gpsLatitude || 26.5208}, ${t.gpsLongitude || 93.9790}`}
                             </td>
                             <td className="px-3 py-2.5 text-right">
-                              <span className="font-bold text-[10px] px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
-                                {t.status || 'HARVESTED'}
-                              </span>
+                              <div className="inline-flex items-center gap-1.5 justify-end">
+                                {t.photoUrl && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setPhotoViewer({
+                                      imageUrl: t.photoUrl,
+                                      title: `Tree Photo: ${t.id}`,
+                                      subtitle: `${t.farmerName || ''} • ${t.plantationName || t.plantationId || ''}`,
+                                      sha256: t.photoHash
+                                    })}
+                                    className="font-bold text-[10px] px-2 py-0.5 rounded bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 transition"
+                                  >
+                                    View Photo
+                                  </button>
+                                )}
+                                <span className="font-bold text-[10px] px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                                  {t.status || 'HARVESTED'}
+                                </span>
+                              </div>
                             </td>
                           </tr>
                         ))}
@@ -740,8 +758,24 @@ export default function TraceabilityModule({ initialSearchQuery }) {
                         Supplier / Date: <strong>{inoc?.supplier || 'Assam Agricultural University (AAU) Jorhat'}</strong>
                         {inoc?.inoculationDate || inoc?.date ? ` (${inoc.inoculationDate || inoc.date})` : ''}
                       </div>
-                      <div className="text-[11px] text-slate-500 font-mono break-all">
-                        Verification Hash: {inoc?.photoHash || traceResult?.tree?.photoHash || 'Verified Field Induction Record'}
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="text-[11px] text-slate-500 font-mono break-all">
+                          Verification Hash: {inoc?.photoHash || traceResult?.tree?.photoHash || 'Verified Field Induction Record'}
+                        </div>
+                        {inoc?.photoUrl && (
+                          <button
+                            type="button"
+                            onClick={() => setPhotoViewer({
+                              imageUrl: inoc.photoUrl,
+                              title: `Inoculation Photo: ${inoc.id || 'Record'}`,
+                              subtitle: `${inoc.farmerName || ''} • ${inoc.treeId || inoc.pologenId || ''}`,
+                              sha256: inoc.photoHash
+                            })}
+                            className="font-bold text-[10px] px-2 py-0.5 rounded bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 transition"
+                          >
+                            View Photo
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -778,62 +812,95 @@ export default function TraceabilityModule({ initialSearchQuery }) {
                       <div className="text-xs text-slate-600">
                         Signatory: <strong>{hOp?.dfoOfficerName || hOp?.dfoDivision || 'Divisional Forest Officer (Assam Forest Dept.)'}</strong>
                       </div>
-                      <div className="text-[11px] text-slate-500">
-                        Harvested Cleaned Heartwood: <strong>{totalBatchKg || hOp?.cleanedHeartwoodKg || hOp?.estimatedWeightKg || '—'} kg</strong> • Batch:{' '}
-                        <strong className="font-mono text-emerald-800">
-                          {(traceResult?.harvestBatches || []).map(b => b.id).join(', ') || hOp?.batchGeneratedId || '—'}
-                        </strong>
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="text-[11px] text-slate-500">
+                          {hOp?.id ? (<>Application: <strong className="font-mono text-slate-800">{hOp.id}</strong> • </>) : null}
+                          Harvested Cleaned Heartwood: <strong>{totalBatchKg || hOp?.cleanedHeartwoodKg || hOp?.estimatedWeightKg || '—'} kg</strong> • Batch:{' '}
+                          <strong className="font-mono text-emerald-800">
+                            {(traceResult?.harvestBatches || []).map(b => b.id).join(', ') || hOp?.batchGeneratedId || '—'}
+                          </strong>
+                        </div>
+                        {(hOp?.stumpPhotoUrl || hOp?.photoUrl || primaryBatch?.stumpPhotoUrl) && (
+                          <button
+                            type="button"
+                            onClick={() => setPhotoViewer({
+                              imageUrl: hOp?.stumpPhotoUrl || primaryBatch?.stumpPhotoUrl || hOp?.photoUrl,
+                              title: `Harvest / Stump Photo: ${hOp?.id || primaryBatch?.id || ''}`,
+                              subtitle: `${hOp?.farmerName || primaryBatch?.farmerName || ''} • ${hOp?.treeId || primaryBatch?.treeId || ''}`,
+                              sha256: hOp?.stumpPhotoHash || hOp?.photoHash
+                            })}
+                            className="font-bold text-[10px] px-2 py-0.5 rounded bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200 transition"
+                          >
+                            View Photo
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
                 );
               })()}
 
-              {/* Node 5: Custody Movement & Tolerance Check */}
+              {/* Node 5: Custody Movement & Tolerance Check (All Legs: Farm -> Depot -> CPC) */}
               {(() => {
-                const primaryMovement = traceResult?.movements?.[0];
+                const movList = traceResult?.movements || [];
                 const primaryBatch = traceResult?.harvestBatch || traceResult?.harvestBatches?.[0];
                 return (
                   <div className="relative">
                     <div className="absolute -left-[35px] sm:-left-[43px] top-0 w-7 h-7 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-xs ring-4 ring-white shadow-xs">
                       5
                     </div>
-                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
                           MOV • Material Movement &amp; Transit Pass Tolerance (≤ 1.5%)
                         </span>
-                        {primaryMovement && (
-                          <span className="text-[10px] font-mono text-slate-600 bg-white px-2 py-0.5 rounded border border-slate-200">
-                            Dispatched: {formatTimelineDate(primaryMovement.dispatchTimestamp) || '—'}
-                            {primaryMovement.receiptTimestamp ? ` • Received: ${formatTimelineDate(primaryMovement.receiptTimestamp)}` : ''}
-                          </span>
-                        )}
+                        <span className="text-[10px] font-mono text-slate-600 bg-white px-2 py-0.5 rounded border border-slate-200">
+                          {movList.length} Custody Transfer{movList.length === 1 ? '' : 's'}
+                        </span>
                       </div>
-                      <div className="font-extrabold text-slate-900 text-sm font-mono">
-                        Transit Pass: {primaryMovement?.transitPassNumber || primaryBatch?.transitPassNumber || 'e-TP Verified'}
-                        {primaryMovement?.vehicleNumber ? ` (Carrier ${primaryMovement.vehicleNumber})` : ''}
-                      </div>
-                      <div className="text-xs text-slate-600">
-                        {primaryMovement ? (
-                          <>
-                            Dispatch: <strong>{primaryMovement.dispatchWeightKg} kg</strong> → Receipt:{' '}
-                            <strong>{primaryMovement.receivedWeightKg ?? primaryMovement.dispatchWeightKg} kg</strong>
-                            {primaryMovement.variancePercent !== null && primaryMovement.variancePercent !== undefined && (
-                              <>
-                                {' '}(Variance:{' '}
-                                <strong className={primaryMovement.toleranceStatus === 'TOLERANCE_EXCEEDED' ? 'text-rose-700' : 'text-emerald-700'}>
-                                  {primaryMovement.variancePercent}% {primaryMovement.toleranceStatus || 'PASS'}
-                                </strong>)
-                              </>
-                            )}
-                          </>
-                        ) : (
-                          <span>
-                            Source Batch Weight: <strong>{primaryBatch?.netWeightKg ?? distillation?.inputWoodKg ?? '—'} kg</strong> (Verified Custody)
-                          </span>
-                        )}
-                      </div>
+                      {movList.length > 0 ? (
+                        <div className="space-y-2">
+                          {movList.map((mov, mIdx) => (
+                            <div key={mov.id || mIdx} className="bg-white p-2.5 rounded-lg border border-slate-200 space-y-1">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <span className="font-extrabold text-slate-900 text-xs font-mono">
+                                  {mov.id} • {mov.movementType === 'AGGREGATOR_TO_DISTILLERY' ? 'Depot → CPC' : 'Farm → Depot'} • TP: {mov.transitPassNumber || primaryBatch?.transitPassNumber || 'e-TP Verified'}
+                                </span>
+                                <span className="text-[10px] font-mono text-slate-500">
+                                  Dispatched: {formatTimelineDate(mov.dispatchTimestamp) || '—'}
+                                  {mov.receiptTimestamp ? ` • Received: ${formatTimelineDate(mov.receiptTimestamp)}` : ''}
+                                </span>
+                              </div>
+                              <div className="text-[11px] text-slate-600 flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                                <span>
+                                  {mov.sourceName || 'Farm Gate'} → <strong>{mov.destinationName || 'Facility'}</strong>
+                                </span>
+                                {mov.driverName && (
+                                  <span>Driver: <strong>{mov.driverName}</strong>{mov.driverMobile ? ` (${mov.driverMobile})` : ''}</span>
+                                )}
+                                {mov.vehicleNumber && <span>Vehicle: <strong className="font-mono">{mov.vehicleNumber}</strong></span>}
+                              </div>
+                              <div className="text-xs text-slate-700">
+                                Dispatch: <strong>{mov.dispatchWeightKg} kg</strong> → Receipt:{' '}
+                                <strong>{mov.receivedWeightKg ?? mov.dispatchWeightKg} kg</strong>
+                                {mov.grnNumber && <span className="ml-2 font-mono text-[10px] text-emerald-800 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">GRN: {mov.grnNumber}</span>}
+                                {mov.variancePercent !== null && mov.variancePercent !== undefined && (
+                                  <span className="ml-2">
+                                    (Variance:{' '}
+                                    <strong className={mov.toleranceStatus === 'TOLERANCE_EXCEEDED' ? 'text-rose-700' : 'text-emerald-700'}>
+                                      {mov.variancePercent}% {mov.toleranceStatus || 'PASS'}
+                                    </strong>)
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <div className="text-xs text-slate-600">
+                          Source Batch Weight: <strong>{primaryBatch?.netWeightKg ?? distillation?.inputWoodKg ?? '—'} kg</strong> (Verified Custody)
+                        </div>
+                      )}
                     </div>
                   </div>
                 );
@@ -1026,6 +1093,15 @@ export default function TraceabilityModule({ initialSearchQuery }) {
           </p>
         </div>
       )}
+
+      <PhotoViewerModal
+        isOpen={!!photoViewer}
+        onClose={() => setPhotoViewer(null)}
+        imageUrl={photoViewer?.imageUrl}
+        title={photoViewer?.title}
+        subtitle={photoViewer?.subtitle}
+        sha256={photoViewer?.sha256}
+      />
     </div>
   );
 }

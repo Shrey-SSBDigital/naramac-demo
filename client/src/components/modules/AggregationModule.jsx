@@ -27,7 +27,7 @@ import {
 } from 'lucide-react';
 
 export default function AggregationModule() {
-  const { aggregations, createAggregation, splitHarvestBatch, harvestBatches, addToast, setDispatchIntent, activeRole } = useEnterprise();
+  const { aggregations, createAggregation, splitHarvestBatch, harvestBatches, collectionCentres, addToast, setDispatchIntent, activeRole } = useEnterprise();
   const { navigate } = useAppRouter();
   const [selectedAgg, setSelectedAgg] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -345,6 +345,44 @@ export default function AggregationModule() {
             Merge multiple Harvest Batches (HBT) into uniform Depot Lots (LOT), or split existing Lots into sub-lots with intact genealogy.
           </p>
         </div>
+      </div>
+
+      {/* Live Depot Storage Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {(collectionCentres || []).map(depot => (
+          <div key={depot.id} className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Building2 className="w-4 h-4 text-teal-700" />
+                <div>
+                  <div className="text-xs font-black text-slate-900">{depot.name}</div>
+                  <div className="text-[10px] font-mono text-slate-500">{depot.id} • {depot.cluster}</div>
+                </div>
+              </div>
+              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200">
+                {depot.utilizationPct ?? 0}% Full
+              </span>
+            </div>
+            <div className="grid grid-cols-4 gap-2 text-center text-xs">
+              <div className="p-2 rounded-lg bg-emerald-50 border border-emerald-200">
+                <span className="text-[9px] font-bold text-emerald-700 uppercase block">Current Stock</span>
+                <span className="font-mono font-black text-emerald-950">{depot.currentStockKg ?? 0} kg</span>
+              </div>
+              <div className="p-2 rounded-lg bg-slate-50 border border-slate-200">
+                <span className="text-[9px] font-bold text-slate-500 uppercase block">Total In</span>
+                <span className="font-mono font-bold text-slate-800">{depot.totalInKg ?? 0} kg</span>
+              </div>
+              <div className="p-2 rounded-lg bg-slate-50 border border-slate-200">
+                <span className="text-[9px] font-bold text-slate-500 uppercase block">Total Out</span>
+                <span className="font-mono font-bold text-slate-800">{depot.totalOutKg ?? 0} kg</span>
+              </div>
+              <div className="p-2 rounded-lg bg-slate-50 border border-slate-200">
+                <span className="text-[9px] font-bold text-slate-500 uppercase block">Free Cap.</span>
+                <span className="font-mono font-bold text-slate-800">{depot.availableCapacityKg ?? depot.capacityKg} kg</span>
+              </div>
+            </div>
+          </div>
+        ))}
       </div>
 
       {/* Main Table: Depot Lots */}

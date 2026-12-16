@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { enterpriseApi } from '../services/enterpriseApi';
 import {
   MOCK_FARMERS,
   MOCK_PLANTATIONS,
@@ -154,7 +155,7 @@ function stripOversizedMedia(value) {
   return value;
 }
 
-function persistCollections(nextState) {
+function persistCollections(nextState, changedKeys = PERSISTED_COLLECTIONS) {
   const payload = {};
   for (const key of PERSISTED_COLLECTIONS) {
     payload[key] = nextState[key];
@@ -168,6 +169,19 @@ function persistCollections(nextState) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(compactPayload));
     } catch (innerErr) {
       console.warn('LocalStorage save error:', innerErr);
+    }
+  }
+
+  // Sync changed collections to Express backend (/api/enterprise/store)
+  if (typeof window !== 'undefined' && changedKeys.length > 0) {
+    const syncPatch = {};
+    for (const key of changedKeys) {
+      if (PERSISTED_COLLECTIONS.includes(key)) {
+        syncPatch[key] = nextState[key];
+      }
+    }
+    if (Object.keys(syncPatch).length > 0) {
+      enterpriseApi.syncStore(syncPatch);
     }
   }
 }
@@ -205,9 +219,9 @@ const storeApi = {
     if (!partial || typeof partial !== 'object') return state;
     state = { ...state, ...partial };
     if (shouldPersist) {
-      const touchesCollection = PERSISTED_COLLECTIONS.some(k => Object.prototype.hasOwnProperty.call(partial, k));
-      if (touchesCollection) {
-        persistCollections(state);
+      const changedCollections = PERSISTED_COLLECTIONS.filter(k => Object.prototype.hasOwnProperty.call(partial, k));
+      if (changedCollections.length > 0) {
+        persistCollections(state, changedCollections);
       }
       if (Object.prototype.hasOwnProperty.call(partial, 'activeRole') && state.activeRole) {
         try {
@@ -297,16 +311,41 @@ const storeApi = {
   // RESET
   resetStore: () => {
     const initial = getInitialCollections();
-    persistCollections(initial);
+    persistCollections(initial, []);
+    enterpriseApi.resetStore().then((res) => {
+      if (res?.success && res.data) {
+        storeApi.setState(res.data, false);
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(res.data));
+        } catch (e) {}
+      }
+    });
     return storeApi.setState(initial, false);
   }
 };
 
-// Cross-tab persistence sync
+// Cross-tab persistence sync & initial backend hydration
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e) => {
     if (e.key === STORAGE_KEY && e.newValue) {
       storeApi.setState(hydrateCollectionsFromStorage(), false);
+    }
+  });
+
+  // Hydrate from backend database on startup (backend holds seeded static & persisted data)
+  enterpriseApi.getStore().then((res) => {
+    if (res?.success && res.data) {
+      const hasServerData = Array.isArray(res.data.farmers) && res.data.farmers.length > 0;
+      if (hasServerData) {
+        storeApi.setState(res.data, false);
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(res.data));
+        } catch (e) {}
+      } else {
+        const seedPayload = {};
+        for (const k of PERSISTED_COLLECTIONS) seedPayload[k] = state[k];
+        enterpriseApi.syncStore(seedPayload);
+      }
     }
   });
 }

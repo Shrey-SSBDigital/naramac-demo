@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useEnterprise } from '../../context/EnterpriseContext';
 import DataTable from '../common/DataTable';
 import Modal from '../common/Modal';
+import PhotoViewerModal from '../common/PhotoViewerModal';
 import {
   Syringe,
   ShieldCheck,
@@ -35,6 +36,7 @@ import {
 export default function InoculationModule() {
   const { inoculations, addInoculation, trees, pologens, farmers, activeRole, addToast } = useEnterprise();
   const [selectedInoc, setSelectedInoc] = useState(null);
+  const [photoViewer, setPhotoViewer] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [activeFilter, setActiveFilter] = useState('ALL'); // 'ALL' | 'TREE' | 'POLOGEN'
 
@@ -430,15 +432,34 @@ export default function InoculationModule() {
       header: 'Action',
       accessor: 'id',
       render: (i) => (
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            setSelectedInoc(i);
-          }}
-          className="px-2.5 py-1 text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition"
-        >
-          View Log
-        </button>
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {i.photoUrl && (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setPhotoViewer({
+                  imageUrl: i.photoUrl,
+                  title: `Inoculation Photo: ${i.id}`,
+                  subtitle: `${i.farmerName || i.farmerId} • ${i.targetType === 'POLOGEN' ? i.pologenId : i.treeId}`,
+                  sha256: i.photoHash
+                });
+              }}
+              className="px-2.5 py-1 text-xs font-bold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg transition"
+            >
+              View Photo
+            </button>
+          )}
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              setSelectedInoc(i);
+            }}
+            className="px-2.5 py-1 text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition"
+          >
+            View Log
+          </button>
+        </div>
       )
     }
   ];
@@ -1055,6 +1076,15 @@ export default function InoculationModule() {
           </div>
         </form>
       </Modal>
+
+      <PhotoViewerModal
+        isOpen={!!photoViewer}
+        onClose={() => setPhotoViewer(null)}
+        imageUrl={photoViewer?.imageUrl}
+        title={photoViewer?.title}
+        subtitle={photoViewer?.subtitle}
+        sha256={photoViewer?.sha256}
+      />
     </div>
   );
 }

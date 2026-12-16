@@ -79,6 +79,7 @@ export const ROLE_PERMISSIONS = {
     allowedModules: [
       'HOME',
       'FARMER_REGISTER',
+      'FARMER_PROFILE',
       'PLANTATIONS',
       'HARVEST_APPLY',
       'HARVEST_MY_APPS',
@@ -237,7 +238,7 @@ export function isModuleAllowedForRole(roleId, moduleId) {
   if (moduleId === 'FARMER_REGISTER' && roleId === 'NERAMAC_ADMIN') return false;
   if (moduleId === 'FARMER_HARVEST_HISTORY' && roleId !== 'NERAMAC_ADMIN') return false;
   if (roleId === 'NERAMAC_ADMIN') return true;
-  if (moduleId === 'HOME') return true;
+  if (moduleId === 'HOME' || moduleId === 'FARMER_PROFILE') return true;
   const config = ROLE_PERMISSIONS[roleId];
   if (!config) return false;
   return config.allowedModules ? config.allowedModules.includes(moduleId) : false;

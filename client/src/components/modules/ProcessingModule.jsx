@@ -274,6 +274,41 @@ export default function ProcessingModule() {
         )}
       </div>
 
+      {/* Live CPC Storage Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {(processingCentres || []).map(cpc => (
+          <div key={cpc.id} className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-black text-slate-900">{cpc.name}</div>
+                <div className="text-[10px] font-mono text-slate-500">{cpc.id} • {cpc.cluster}</div>
+              </div>
+              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200">
+                {cpc.activeStills || 0} / {cpc.stillsCount || 6} Active Stills
+              </span>
+            </div>
+            <div className="grid grid-cols-4 gap-2 text-center text-xs">
+              <div className="p-2 rounded-lg bg-amber-50 border border-amber-200">
+                <span className="text-[9px] font-bold text-amber-800 uppercase block">Raw Wood In</span>
+                <span className="font-mono font-black text-amber-950">{cpc.rawWoodStockKg ?? 0} kg</span>
+              </div>
+              <div className="p-2 rounded-lg bg-slate-50 border border-slate-200">
+                <span className="text-[9px] font-bold text-slate-500 uppercase block">Processed</span>
+                <span className="font-mono font-bold text-slate-800">{cpc.totalChargedWoodKg ?? 0} kg</span>
+              </div>
+              <div className="p-2 rounded-lg bg-emerald-50 border border-emerald-200">
+                <span className="text-[9px] font-bold text-emerald-700 uppercase block">Oud Oil Stock</span>
+                <span className="font-mono font-black text-emerald-900">{cpc.processedOilMl ?? 0} ml</span>
+              </div>
+              <div className="p-2 rounded-lg bg-teal-50 border border-teal-200">
+                <span className="text-[9px] font-bold text-teal-700 uppercase block">Chips / Wood</span>
+                <span className="font-mono font-black text-teal-900">{(cpc.processedChipsKg ?? 0) + (cpc.processedRawWoodKg ?? 0)} kg</span>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+
       {/* Main Table */}
       <DataTable
         columns={columns}

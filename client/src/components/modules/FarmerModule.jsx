@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useEnterprise } from '../../context/EnterpriseContext';
+import { useAppRouter } from '../../router/useAppRouter';
 import DataTable from '../common/DataTable';
 import StatusBadge from '../common/StatusBadge';
 import Modal from '../common/Modal';
@@ -38,6 +39,7 @@ export default function FarmerModule({ onOpenGeoStudio, onOpenRegister }) {
     addTree,
     activeRole
   } = useEnterprise();
+  const { navigate } = useAppRouter();
 
   const [selectedFarmer, setSelectedFarmer] = useState(null);
   const [activeTab, setActiveTab] = useState('HIERARCHY'); // 'HIERARCHY' | 'PLANTATIONS' | 'POLOGENS' | 'TREES' | 'DETAILS'
@@ -326,17 +328,29 @@ export default function FarmerModule({ onOpenGeoStudio, onOpenRegister }) {
       header: 'Action',
       accessor: 'id',
       render: (f) => (
-        <button
-          onClick={(e) => {
-            e.stopPropagation();
-            setSelectedFarmer(f);
-            setActiveTab('HIERARCHY');
-          }}
-          className="px-2.5 py-1 text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition flex items-center gap-1"
-        >
-          <span>Explore Assets</span>
-          <ArrowRight className="w-3 h-3" />
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              navigate(`/farmer/profile?id=${encodeURIComponent(f.id)}`);
+            }}
+            className="px-2.5 py-1 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-lg transition flex items-center gap-1"
+          >
+            <Eye className="w-3 h-3" />
+            <span>View Profile</span>
+          </button>
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              setSelectedFarmer(f);
+              setActiveTab('HIERARCHY');
+            }}
+            className="px-2.5 py-1 text-xs font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition flex items-center gap-1"
+          >
+            <span>Assets</span>
+            <ArrowRight className="w-3 h-3" />
+          </button>
+        </div>
       )
     }
   ];

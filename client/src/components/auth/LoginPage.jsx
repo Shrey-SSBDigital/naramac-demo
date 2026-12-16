@@ -18,9 +18,28 @@ import {
 } from 'lucide-react';
 
 export default function LoginPage({ onNavigate }) {
-  const { login } = useEnterprise();
+  const { login, farmers } = useEnterprise();
 
-  const [selectedRole, setSelectedRole] = useState('NERAMAC_ADMIN');
+  const stakeholderOptions = React.useMemo(() => {
+    const nonFarmerRoles = ROLE_CREDENTIALS.filter(r => r.role !== 'FARMER').map(r => ({
+      ...r,
+      optionKey: r.role
+    }));
+    const farmerRoles = (farmers || []).map(f => ({
+      role: 'FARMER',
+      optionKey: `FARMER:${f.id}`,
+      farmerId: f.id,
+      farmerName: f.name,
+      roleName: `Farmer: ${f.name} (${f.id})`,
+      badge: f.cluster || f.district || 'Grower',
+      username: `farmer.${String(f.id).toLowerCase().replace(/[^a-z0-9]/g, '')}`,
+      password: 'Farmer@2026',
+      defaultRoute: '/dashboard'
+    }));
+    return [...nonFarmerRoles, ...farmerRoles];
+  }, [farmers]);
+
+  const [selectedRoleKey, setSelectedRoleKey] = useState('NERAMAC_ADMIN');
   const [username, setUsername] = useState('admin.neramac');
   const [password, setPassword] = useState('Admin@2026');
   const [showPassword, setShowPassword] = useState(false);
@@ -28,13 +47,13 @@ export default function LoginPage({ onNavigate }) {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const handleSelectRole = (cred) => {
-    setSelectedRole(cred.role);
+    setSelectedRoleKey(cred.optionKey);
     setUsername(cred.username);
     setPassword(cred.password);
   };
 
   const currentRoleConfig =
-    ROLE_CREDENTIALS.find((r) => r.role === selectedRole) || ROLE_CREDENTIALS[0];
+    stakeholderOptions.find((r) => r.optionKey === selectedRoleKey) || stakeholderOptions[0];
 
   const handleSubmit = (e) => {
     e.preventDefault();
@@ -42,11 +61,16 @@ export default function LoginPage({ onNavigate }) {
 
     setTimeout(() => {
       const matched =
-        ROLE_CREDENTIALS.find(
+        stakeholderOptions.find(
           (r) => r.username.toLowerCase() === username.trim().toLowerCase()
         ) || currentRoleConfig;
 
-      const cred = login(matched.role, { username, password });
+      const cred = login(matched.role, {
+        username,
+        password,
+        farmerId: matched.farmerId,
+        farmerName: matched.farmerName
+      });
       setIsSubmitting(false);
 
       if (onNavigate) {
@@ -234,26 +258,26 @@ export default function LoginPage({ onNavigate }) {
                     Stakeholder Role
                   </label>
                   <span className="text-[11px] font-semibold text-emerald-700">
-                    {ROLE_CREDENTIALS.length} Authorized Roles
+                    {stakeholderOptions.length} Authorized Roles
                   </span>
                 </div>
 
                 <div className="relative">
                   <select
                     id="role-select"
-                    value={selectedRole}
+                    value={selectedRoleKey}
                     onChange={(e) => {
-                      const cred = ROLE_CREDENTIALS.find(
-                        (r) => r.role === e.target.value
+                      const cred = stakeholderOptions.find(
+                        (r) => r.optionKey === e.target.value
                       );
                       if (cred) handleSelectRole(cred);
                     }}
                     className="w-full px-3.5 py-2.5 pr-10 text-xs font-bold text-slate-900 bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 shadow-2xs transition appearance-none cursor-pointer"
                   >
-                    {ROLE_CREDENTIALS.map((cred) => (
+                    {stakeholderOptions.map((cred) => (
                       <option
-                        key={cred.role}
-                        value={cred.role}
+                        key={cred.optionKey}
+                        value={cred.optionKey}
                         className="text-xs font-semibold text-slate-900"
                       >
                         {cred.roleName} — {cred.badge}

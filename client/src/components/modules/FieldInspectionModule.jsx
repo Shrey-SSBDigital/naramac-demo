@@ -11,6 +11,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import * as turf from '@turf/turf';
 import { useEnterprise } from '../../context/EnterpriseContext';
+import PhotoViewerModal from '../common/PhotoViewerModal';
 import {
   generateSyntheticFieldPhoto,
   stampWatermarkOnCanvas,
@@ -71,6 +72,8 @@ export default function FieldInspectionModule({ onNavigateToGisStudio }) {
     trees,
     addPologen: enterpriseAddPologen,
     addTree: enterpriseAddTree,
+    addTreesBatch: enterpriseAddTreesBatch,
+    uploadMedia,
     addToast
   } = useEnterprise();
 
@@ -96,6 +99,7 @@ export default function FieldInspectionModule({ onNavigateToGisStudio }) {
   const [assetType, setAssetType] = useState(null); // 'POLOGEN' | 'TREE'
   const [cluster, setCluster] = useState('GOLAGHAT');
   const [gpsCoords, setGpsCoords] = useState(null);
+  const [treePins, setTreePins] = useState([]);
   const [isGpsLocked, setIsGpsLocked] = useState(false);
   const [isAcquiring, setIsAcquiring] = useState(false);
 
@@ -151,6 +155,8 @@ export default function FieldInspectionModule({ onNavigateToGisStudio }) {
   // Camera
   const [capturedPhoto, setCapturedPhoto] = useState(null);
   const [photoHash, setPhotoHash] = useState(null);
+  const [activeTreePhotoIndex, setActiveTreePhotoIndex] = useState(0);
+  const [photoViewer, setPhotoViewer] = useState(null);
   const [showCamera, setShowCamera] = useState(false);
   const [isWebcamActive, setIsWebcamActive] = useState(false);
   const [cameraHash, setCameraHash] = useState(() => generateCryptoHash());
@@ -168,6 +174,16 @@ export default function FieldInspectionModule({ onNavigateToGisStudio }) {
   const selectedFarmer = farmers.find(f => f.id === selectedFarmerId) || farmers[0];
   const farmerPologens = pologens.filter(p => p.farmerId === selectedFarmerId);
   const farmerTrees = trees.filter(t => t.farmerId === selectedFarmerId);
+
+  // Default Source POLOGEN Block to the first available POLOGEN for the selected farmer
+  useEffect(() => {
+    const firstPologenId = farmerPologens[0]?.id || '';
+    if (firstPologenId && !farmerPologens.some(p => p.id === treeForm.sourcePologenId)) {
+      setTreeForm(prev => ({ ...prev, sourcePologenId: firstPologenId }));
+    } else if (!firstPologenId && treeForm.sourcePologenId) {
+      setTreeForm(prev => ({ ...prev, sourcePologenId: '' }));
+    }
+  }, [selectedFarmerId, farmerPologens.length]);
 
   // ── Turf.js Polygon Measurements & Overlap Detection (Scenario ii) ─────────
   const computeStatsAndOverlap = (pts) => {
@@ -417,12 +433,15 @@ export default function FieldInspectionModule({ onNavigateToGisStudio }) {
           dashArray: '6, 6'
         }).addTo(polygonLayerGroupRef.current);
       }
-    } else if (assetType === 'TREE' && gpsCoords) {
-      L.marker([gpsCoords.lat, gpsCoords.lng], { icon: createTreePinIcon() })
-        .bindTooltip(`Tree Point (Tag: ${treeForm.rfidTag})<br/>${gpsCoords.lat.toFixed(5)}°N, ${gpsCoords.lng.toFixed(5)}°E`, { permanent: true, direction: 'top' })
-        .addTo(markersLayerGroupRef.current);
+    } else if (assetType === 'TREE') {
+      const pinsToRender = treePins.length > 0 ? treePins : (gpsCoords ? [{ id: 'pin-0', lat: gpsCoords.lat, lng: gpsCoords.lng, rfidTag: treeForm.rfidTag }] : []);
+      pinsToRender.forEach((pin, idx) => {
+        L.marker([pin.lat, pin.lng], { icon: createTreePinIcon() })
+          .bindTooltip(`Tree #${idx + 1} (${pin.rfidTag || treeForm.rfidTag})<br/>${pin.lat.toFixed(5)}°N, ${pin.lng.toFixed(5)}°E`, { permanent: true, direction: 'top' })
+          .addTo(markersLayerGroupRef.current);
+      });
     }
-  }, [walkPoints, selectedAreaPoints, polygonCoords, assetType, pologenMode, gpsCoords, overlapResult]);
+  }, [walkPoints, selectedAreaPoints, polygonCoords, assetType, pologenMode, gpsCoords, treePins, overlapResult]);
 
   // ── Scenario (ii): Boundary Walking ─────────────────────────────────────────
   const startWalkPologen = () => {
@@ -631,10 +650,61 @@ export default function FieldInspectionModule({ onNavigateToGisStudio }) {
     showToast(`⚠ Overlap Conflict Simulated: 922 m² boundary intersection detected with PLG-AS-01-A!`, 'warning');
   };
 
-  // ── Scenario (iii): Tree Point & Maturity Rule ──────────────────────────────
-  const handleSetTreeGps = (lat, lng) => {
-    setGpsCoords({ lat, lng, accuracy: 1.0 });
+  // ── Scenario (iii): Tree Point & Maturity Rule (Multi-Tree Geo-Tagging) ──────
+  const buildTreePinTag = (baseTag, indexNum) => {
+    const clean = (baseTag || 'AS-GLG-TAG-').trim();
+    const suffix = String(indexNum).padStart(2, '0');
+    return /[-_]$/.test(clean) ? `${clean}${suffix}` : `${clean}-${suffix}`;
+  };
+
+  const addTreePinAt = (lat, lng, accuracy = 1.0) => {
+    setTreePins(prev => {
+      const nextNum = prev.length + 1;
+      const newPin = {
+        pinId: `PIN-${Date.now()}-${nextNum}`,
+        lat,
+        lng,
+        accuracy,
+        rfidTag: buildTreePinTag(treeForm.rfidTag, nextNum),
+        ageYears: Number(treeForm.ageYears) || 10.5,
+        gbhCm: Number(treeForm.gbhCm) || 62.0,
+        heightM: Number(treeForm.heightM) || 11.0,
+        sourcePologenId: treeForm.sourcePologenId || farmerPologens[0]?.id || '',
+        photoUrl: null,
+        photoHash: null
+      };
+      return [...prev, newPin];
+    });
+    setGpsCoords({ lat, lng, accuracy });
     setIsGpsLocked(true);
+  };
+
+  const removeTreePin = (pinId) => {
+    setTreePins(prev => {
+      const next = prev.filter(p => p.pinId !== pinId);
+      if (next.length === 0) {
+        setGpsCoords(null);
+        setIsGpsLocked(false);
+      } else {
+        const last = next[next.length - 1];
+        setGpsCoords({ lat: last.lat, lng: last.lng, accuracy: last.accuracy });
+      }
+      return next;
+    });
+  };
+
+  const updateTreePin = (pinId, patch) => {
+    setTreePins(prev => prev.map(p => (p.pinId === pinId ? { ...p, ...patch } : p)));
+  };
+
+  const clearTreePins = () => {
+    setTreePins([]);
+    setGpsCoords(null);
+    setIsGpsLocked(false);
+  };
+
+  const handleSetTreeGps = (lat, lng) => {
+    addTreePinAt(lat, lng, 1.0);
     showToast(`Tree pinned at ${lat.toFixed(6)}°N, ${lng.toFixed(6)}°E`, 'success');
   };
 
@@ -643,16 +713,14 @@ export default function FieldInspectionModule({ onNavigateToGisStudio }) {
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
-          setGpsCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracy: pos.coords.accuracy });
-          setIsGpsLocked(true);
+          addTreePinAt(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy);
           setIsAcquiring(false);
           showToast(`Tree RTK GPS locked: ${pos.coords.latitude.toFixed(5)}°N, ${pos.coords.longitude.toFixed(5)}°E`, 'success');
           if (mapInstanceRef.current) mapInstanceRef.current.panTo([pos.coords.latitude, pos.coords.longitude]);
         },
         () => {
           const sample = GPS_SAMPLE[cluster];
-          setGpsCoords({ lat: sample.lat + (Math.random() - 0.5) * 0.0004, lng: sample.lng + (Math.random() - 0.5) * 0.0004, accuracy: 1.2 });
-          setIsGpsLocked(true);
+          addTreePinAt(sample.lat + (Math.random() - 0.5) * 0.0004, sample.lng + (Math.random() - 0.5) * 0.0004, 1.2);
           setIsAcquiring(false);
           showToast('RTK GPS coordinates locked for tree trunk', 'info');
         },
@@ -660,8 +728,7 @@ export default function FieldInspectionModule({ onNavigateToGisStudio }) {
       );
     } else {
       const sample = GPS_SAMPLE[cluster];
-      setGpsCoords({ lat: sample.lat, lng: sample.lng, accuracy: 1.2 });
-      setIsGpsLocked(true);
+      addTreePinAt(sample.lat + (Math.random() - 0.5) * 0.0004, sample.lng + (Math.random() - 0.5) * 0.0004, 1.2);
       setIsAcquiring(false);
     }
   };
@@ -696,7 +763,51 @@ export default function FieldInspectionModule({ onNavigateToGisStudio }) {
     }
   };
 
+  const saveCapturedPhotoForTarget = async (watermarkedUrl, realHash) => {
+    let finalUrl = watermarkedUrl;
+    if (uploadMedia) {
+      const activePin = assetType === 'TREE' && treePins.length > 0
+        ? treePins[Math.min(activeTreePhotoIndex, treePins.length - 1)]
+        : null;
+      const uploaded = await uploadMedia({
+        dataUrl: watermarkedUrl,
+        fileName: `${assetType === 'POLOGEN' ? 'pologen' : (activePin?.rfidTag || 'tree')}.jpg`,
+        category: 'FIELD_INSPECTION',
+        entityType: assetType || 'TREE',
+        farmerId: selectedFarmer?.id || ''
+      });
+      if (uploaded?.url) finalUrl = uploaded.url;
+    }
+
+    if (assetType === 'TREE' && treePins.length > 0) {
+      const targetIdx = Math.min(activeTreePhotoIndex, treePins.length - 1);
+      const updatedPins = treePins.map((pin, idx) =>
+        idx === targetIdx ? { ...pin, photoUrl: finalUrl, photoHash: realHash } : pin
+      );
+      setTreePins(updatedPins);
+      setCapturedPhoto(finalUrl);
+      setPhotoHash(realHash);
+      const nextMissingIdx = updatedPins.findIndex((p, idx) => idx !== targetIdx && !p.photoUrl);
+      if (nextMissingIdx !== -1) {
+        setActiveTreePhotoIndex(nextMissingIdx);
+      }
+      const capturedCount = updatedPins.filter(p => !!p.photoUrl).length;
+      showToast(
+        `✓ Tree #${targetIdx + 1} (${updatedPins[targetIdx].rfidTag}) photo sealed (${capturedCount}/${updatedPins.length})`,
+        'success'
+      );
+    } else {
+      setCapturedPhoto(finalUrl);
+      setPhotoHash(realHash);
+      showToast(`✓ Photo captured & sealed with SHA-256 (${realHash.slice(0, 16)}...)`, 'success');
+    }
+  };
+
   const handleCaptureRealPhoto = async () => {
+    const activePin = assetType === 'TREE' && treePins.length > 0
+      ? treePins[Math.min(activeTreePhotoIndex, treePins.length - 1)]
+      : null;
+
     const canvas = document.createElement('canvas');
     canvas.width = 1280;
     canvas.height = 720;
@@ -714,12 +825,12 @@ export default function FieldInspectionModule({ onNavigateToGisStudio }) {
         farmerName: selectedFarmer?.name,
         farmerId: selectedFarmer?.id,
         plantationName: `${selectedFarmer?.name}'s Plantation`,
-        rfidTag: assetType === 'TREE' ? treeForm.rfidTag : undefined,
-        ageYears: treeForm.ageYears,
-        gbhCm: treeForm.gbhCm,
+        rfidTag: assetType === 'TREE' ? (activePin?.rfidTag || treeForm.rfidTag) : undefined,
+        ageYears: activePin?.ageYears || treeForm.ageYears,
+        gbhCm: activePin?.gbhCm || treeForm.gbhCm,
         saplingCount: pologenForm.saplingCount,
         plantingYear: pologenForm.plantingYear,
-        coordinates: gpsCoords ? [gpsCoords.lng, gpsCoords.lat] : [93.9793, 26.5207],
+        coordinates: activePin ? [activePin.lng, activePin.lat] : (gpsCoords ? [gpsCoords.lng, gpsCoords.lat] : [93.9793, 26.5207]),
         photoSha256: generateCryptoHash()
       });
       const img = new Image();
@@ -742,19 +853,18 @@ export default function FieldInspectionModule({ onNavigateToGisStudio }) {
       farmerName: selectedFarmer?.name,
       farmerId: selectedFarmer?.id,
       plantationName: `${selectedFarmer?.name}'s Plantation`,
-      rfidTag: assetType === 'TREE' ? treeForm.rfidTag : undefined,
-      ageYears: treeForm.ageYears,
-      gbhCm: treeForm.gbhCm,
+      rfidTag: assetType === 'TREE' ? (activePin?.rfidTag || treeForm.rfidTag) : undefined,
+      ageYears: activePin?.ageYears || treeForm.ageYears,
+      gbhCm: activePin?.gbhCm || treeForm.gbhCm,
       saplingCount: pologenForm.saplingCount,
       plantingYear: pologenForm.plantingYear,
-      coordinates: gpsCoords ? [gpsCoords.lng, gpsCoords.lat] : [93.9793, 26.5207],
+      coordinates: activePin ? [activePin.lng, activePin.lat] : (gpsCoords ? [gpsCoords.lng, gpsCoords.lat] : [93.9793, 26.5207]),
       photoSha256: hash
     });
 
     const watermarkedUrl = canvas.toDataURL('image/jpeg', 0.92);
     const realHash = await computeRealSha256(watermarkedUrl);
-    setCapturedPhoto(watermarkedUrl);
-    setPhotoHash(realHash);
+    saveCapturedPhotoForTarget(watermarkedUrl, realHash);
 
     if (video?.srcObject) {
       video.srcObject.getTracks().forEach(t => t.stop());
@@ -762,38 +872,41 @@ export default function FieldInspectionModule({ onNavigateToGisStudio }) {
     }
     setIsWebcamActive(false);
     setShowCamera(false);
-    showToast(`✓ Photo captured & sealed with SHA-256 (${realHash.slice(0, 16)}...)`, 'success');
   };
 
   const handleCaptureSynthetic = async () => {
+    const activePin = assetType === 'TREE' && treePins.length > 0
+      ? treePins[Math.min(activeTreePhotoIndex, treePins.length - 1)]
+      : null;
     const hash = generateCryptoHash();
     setCameraHash(hash);
 
     const photoDataUrl = generateSyntheticFieldPhoto({
       kind: assetType === 'POLOGEN' ? 'POLOGEN' : 'TREE',
-      rfidTag: treeForm.rfidTag,
-      ageYears: treeForm.ageYears,
-      gbhCm: treeForm.gbhCm,
+      rfidTag: activePin?.rfidTag || treeForm.rfidTag,
+      ageYears: activePin?.ageYears || treeForm.ageYears,
+      gbhCm: activePin?.gbhCm || treeForm.gbhCm,
       saplingCount: pologenForm.saplingCount,
       plantingYear: pologenForm.plantingYear,
       farmerName: selectedFarmer?.name,
       farmerId: selectedFarmer?.id,
       plantationName: `${selectedFarmer?.name}'s Plantation`,
       entityId: `${assetType === 'POLOGEN' ? 'PLG' : 'TRE'}-FLD-${Date.now().toString().slice(-4)}`,
-      coordinates: gpsCoords ? [gpsCoords.lng, gpsCoords.lat] : [93.9793, 26.5207],
+      coordinates: activePin ? [activePin.lng, activePin.lat] : (gpsCoords ? [gpsCoords.lng, gpsCoords.lat] : [93.9793, 26.5207]),
       photoSha256: hash
     });
 
     const realHash = await computeRealSha256(photoDataUrl);
-    setCapturedPhoto(photoDataUrl);
-    setPhotoHash(realHash);
+    saveCapturedPhotoForTarget(photoDataUrl, realHash);
     setShowCamera(false);
-    showToast(`✓ ${assetType === 'POLOGEN' ? 'Sapling grove' : 'Tree trunk'} photo generated & sealed with SHA-256`, 'success');
   };
 
   const handleFileUpload = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const activePin = assetType === 'TREE' && treePins.length > 0
+      ? treePins[Math.min(activeTreePhotoIndex, treePins.length - 1)]
+      : null;
 
     const reader = new FileReader();
     reader.onload = (evt) => {
@@ -815,24 +928,23 @@ export default function FieldInspectionModule({ onNavigateToGisStudio }) {
           farmerName: selectedFarmer?.name,
           farmerId: selectedFarmer?.id,
           plantationName: `${selectedFarmer?.name}'s Plantation`,
-          rfidTag: assetType === 'TREE' ? treeForm.rfidTag : undefined,
-          ageYears: treeForm.ageYears,
-          gbhCm: treeForm.gbhCm,
+          rfidTag: assetType === 'TREE' ? (activePin?.rfidTag || treeForm.rfidTag) : undefined,
+          ageYears: activePin?.ageYears || treeForm.ageYears,
+          gbhCm: activePin?.gbhCm || treeForm.gbhCm,
           saplingCount: pologenForm.saplingCount,
           plantingYear: pologenForm.plantingYear,
-          coordinates: gpsCoords ? [gpsCoords.lng, gpsCoords.lat] : [93.9793, 26.5207],
+          coordinates: activePin ? [activePin.lng, activePin.lat] : (gpsCoords ? [gpsCoords.lng, gpsCoords.lat] : [93.9793, 26.5207]),
           photoSha256: hash
         });
 
         const watermarkedUrl = canvas.toDataURL('image/jpeg', 0.92);
         const realHash = await computeRealSha256(watermarkedUrl);
-        setCapturedPhoto(watermarkedUrl);
-        setPhotoHash(realHash);
-        showToast(`✓ Field photograph watermarked & sealed with SHA-256`, 'success');
+        saveCapturedPhotoForTarget(watermarkedUrl, realHash);
       };
       img.src = dataUrl;
     };
     reader.readAsDataURL(file);
+    e.target.value = '';
   };
 
   // ── Submit Asset to Enterprise Ledger ────────────────────────────────
@@ -867,33 +979,58 @@ export default function FieldInspectionModule({ onNavigateToGisStudio }) {
         overlapConflict: conflictPayload
       });
     } else {
-      const sourcePlg = farmerPologens.find(p => p.id === treeForm.sourcePologenId);
-      enterpriseAddTree({
-        farmerId: selectedFarmer.id,
-        farmerName: selectedFarmer.name,
-        plantationId: selectedPlantation?.id || `PLT-FIELD-${selectedFarmer.id}`,
-        plantationName: selectedPlantation?.name || `${selectedFarmer.name}'s Plantation`,
-        qrTagCode: treeForm.rfidTag,
-        ageYears: Number(treeForm.ageYears),
-        girthCm: Number(treeForm.gbhCm),
-        heightMeters: Number(treeForm.heightM),
-        sourcePologenId: sourcePlg?.id || null,
-        sourcePologenName: sourcePlg?.name || null,
-        gpsLatitude: gpsCoords.lat,
-        gpsLongitude: gpsCoords.lng,
-        photoHash: `sha256:${photoHash}`,
-        photoUrl: capturedPhoto
+      const pinsToSave = treePins.length > 0
+        ? treePins
+        : (gpsCoords ? [{
+            lat: gpsCoords.lat,
+            lng: gpsCoords.lng,
+            rfidTag: treeForm.rfidTag,
+            ageYears: Number(treeForm.ageYears),
+            gbhCm: Number(treeForm.gbhCm),
+            heightM: Number(treeForm.heightM),
+            sourcePologenId: treeForm.sourcePologenId
+          }] : []);
+
+      const treePayloads = pinsToSave.map(pin => {
+        const sourcePlg = farmerPologens.find(p => p.id === (pin.sourcePologenId || treeForm.sourcePologenId));
+        return {
+          farmerId: selectedFarmer.id,
+          farmerName: selectedFarmer.name,
+          plantationId: selectedPlantation?.id || `PLT-FIELD-${selectedFarmer.id}`,
+          plantationName: selectedPlantation?.name || `${selectedFarmer.name}'s Plantation`,
+          qrTagCode: pin.rfidTag || treeForm.rfidTag,
+          ageYears: Number(pin.ageYears ?? treeForm.ageYears),
+          girthCm: Number(pin.gbhCm ?? treeForm.gbhCm),
+          heightMeters: Number(pin.heightM ?? treeForm.heightM),
+          sourcePologenId: sourcePlg?.id || null,
+          sourcePologenName: sourcePlg?.name || null,
+          gpsLatitude: pin.lat,
+          gpsLongitude: pin.lng,
+          photoHash: `sha256:${pin.photoHash || photoHash}`,
+          photoUrl: pin.photoUrl || capturedPhoto
+        };
       });
+
+      if (treePayloads.length > 1 && enterpriseAddTreesBatch) {
+        enterpriseAddTreesBatch(treePayloads);
+      } else if (treePayloads.length === 1) {
+        enterpriseAddTree(treePayloads[0]);
+      }
     }
 
     setStep(5);
-    showToast(`✓ ${assetType === 'POLOGEN' ? 'POLOGEN block' : 'Tree'} registered for Farmer ${selectedFarmer.name}`, 'success');
+    const savedTreeCount = assetType === 'TREE' ? (treePins.length || 1) : 1;
+    showToast(
+      `✓ ${assetType === 'POLOGEN' ? 'POLOGEN block' : `${savedTreeCount} Tree${savedTreeCount > 1 ? 's' : ''}`} registered for Farmer ${selectedFarmer.name}`,
+      'success'
+    );
   };
 
   const resetWizard = () => {
     setStep(1);
     setAssetType(null);
     setGpsCoords(null);
+    setTreePins([]);
     setIsGpsLocked(false);
     setWalkPoints([]);
     setSelectedAreaPoints([]);
@@ -904,8 +1041,9 @@ export default function FieldInspectionModule({ onNavigateToGisStudio }) {
     setIsSimulatingWalk(false);
     setCapturedPhoto(null);
     setPhotoHash(null);
+    setActiveTreePhotoIndex(0);
     setPologenForm({ name: '', saplingCount: 250, plantingYear: 2023 });
-    setTreeForm({ rfidTag: 'AS-GLG-TAG-', ageYears: 10.5, gbhCm: 62.0, heightM: 11.0, treeStatus: 'VERIFIED_HEALTHY' });
+    setTreeForm({ rfidTag: 'AS-GLG-TAG-', ageYears: 10.5, gbhCm: 62.0, heightM: 11.0, treeStatus: 'VERIFIED_HEALTHY', sourcePologenId: farmerPologens[0]?.id || '' });
   };
 
   const canProceed = () => {
@@ -921,12 +1059,15 @@ export default function FieldInspectionModule({ onNavigateToGisStudio }) {
         return false;
       }
       if (assetType === 'TREE') {
-        return !!gpsCoords && isGpsLocked;
+        return treePins.length > 0 || (!!gpsCoords && isGpsLocked);
       }
       return false;
     }
     if (step === 4) {
       if (assetType === 'POLOGEN' && overlapResult?.hasOverlap) return false;
+      if (assetType === 'TREE' && treePins.length > 0) {
+        return treePins.every(pin => !!pin.photoUrl);
+      }
       return !!capturedPhoto;
     }
     return false;
@@ -1236,64 +1377,20 @@ export default function FieldInspectionModule({ onNavigateToGisStudio }) {
             </div>
           )}
 
-          {assetType === 'TREE' && (
-            <div className="border border-amber-200 bg-amber-50/60 rounded-xl p-3.5 space-y-3">
-              <div className="font-bold text-amber-800 text-xs uppercase tracking-wider">Mature Tree Metadata (≥ 7 Years)</div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">Tree QR Tag Code *</label>
-                  <input
-                    type="text"
-                    value={treeForm.rfidTag}
-                    onChange={e => setTreeForm(p => ({ ...p, rfidTag: e.target.value }))}
-                    className="w-full text-xs border border-amber-300 rounded-lg px-2.5 py-1.5 font-mono font-bold text-amber-900 bg-white"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">Age (years) *</label>
-                  <input
-                    type="number" step="0.1" min="7"
-                    value={treeForm.ageYears}
-                    onChange={e => setTreeForm(p => ({ ...p, ageYears: e.target.value }))}
-                    className="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 font-mono bg-white"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">GBH (cm) *</label>
-                  <input
-                    type="number" step="0.5" min="50"
-                    value={treeForm.gbhCm}
-                    onChange={e => setTreeForm(p => ({ ...p, gbhCm: e.target.value }))}
-                    className="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 font-mono bg-white"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs font-bold text-slate-700 block mb-1">Height (m)</label>
-                  <input
-                    type="number" step="0.1"
-                    value={treeForm.heightM}
-                    onChange={e => setTreeForm(p => ({ ...p, heightM: e.target.value }))}
-                    className="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 font-mono bg-white"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="text-xs font-bold text-slate-700 block mb-1">
-                  Source POLOGEN Block <span className="text-slate-400 font-normal">(Optional — select if matured early from a POLOGEN)</span>
-                </label>
-                <select
-                  value={treeForm.sourcePologenId}
-                  onChange={e => setTreeForm(p => ({ ...p, sourcePologenId: e.target.value }))}
-                  className="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white font-medium text-slate-800"
-                >
-                  <option value="">None (Independent Mature Tree)</option>
-                  {farmerPologens.map(plg => (
-                    <option key={plg.id} value={plg.id}>
-                      {plg.id} — {plg.name || 'Sapling Block'} ({plg.saplingCount || 0} saplings)
-                    </option>
-                  ))}
-                </select>
-              </div>
+          {assetType === 'TREE' && farmerPologens.length > 0 && (
+            <div className="border border-amber-200 bg-amber-50/60 rounded-xl p-3.5 space-y-2">
+              <div className="font-bold text-amber-800 text-xs uppercase tracking-wider">Source POLOGEN Block</div>
+              <select
+                value={treeForm.sourcePologenId || farmerPologens[0]?.id || ''}
+                onChange={e => setTreeForm(p => ({ ...p, sourcePologenId: e.target.value }))}
+                className="w-full text-xs border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white font-medium text-slate-800"
+              >
+                {farmerPologens.map(plg => (
+                  <option key={plg.id} value={plg.id}>
+                    {plg.id} — {plg.name || 'Sapling Block'} ({plg.saplingCount || 0} saplings)
+                  </option>
+                ))}
+              </select>
             </div>
           )}
         </div>
@@ -1610,14 +1707,24 @@ export default function FieldInspectionModule({ onNavigateToGisStudio }) {
               <div className="space-y-0.5">
                 <div className="text-xs font-extrabold text-amber-900 flex items-center gap-1.5">
                   <TreePine className="w-4 h-4 text-amber-700" />
-                  Individual Tree GPS Geo-Tagging (≥ 7 Years)
+                  Individual Tree GPS Geo-Tagging (≥ 7 Years) — Multi-Tree Selection
                 </div>
                 <p className="text-[11px] text-amber-800">
-                  Click directly on Google Map at tree trunk location or press Lock Tree RTK GPS while standing at the base.
+                  Click multiple tree locations on the map (or press Lock Tree RTK GPS at each tree) to select and geo-tag multiple mature trees in this inspection.
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                {treePins.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={clearTreePins}
+                    className="px-3 py-2 bg-white hover:bg-rose-50 text-rose-700 border border-rose-200 rounded-xl text-xs font-bold transition flex items-center gap-1.5"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Clear All ({treePins.length})</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={acquireTreeGps}
@@ -1693,8 +1800,8 @@ export default function FieldInspectionModule({ onNavigateToGisStudio }) {
             </div>
           )}
 
-          {/* VISUAL CAPTURE CONFIRMATION CARD FOR TREE */}
-          {assetType === 'TREE' && gpsCoords && (
+          {/* VISUAL CAPTURE CONFIRMATION CARD FOR TREE (MULTI-TREE) */}
+          {assetType === 'TREE' && treePins.length > 0 && (
             <div className="rounded-2xl border-2 border-emerald-500 bg-emerald-50/90 p-4 space-y-3 shadow-xs animate-in fade-in">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-emerald-200 pb-2">
                 <div className="flex items-center gap-2">
@@ -1703,36 +1810,51 @@ export default function FieldInspectionModule({ onNavigateToGisStudio }) {
                   </span>
                   <div>
                     <span className="text-xs font-black text-emerald-950 uppercase tracking-wide">
-                      Tree Geo-Pinning Successfully Captured &amp; Locked
+                      {treePins.length} Mature Tree{treePins.length > 1 ? 's' : ''} Geo-Pinned &amp; Selected
                     </span>
                     <div className="text-[11px] text-emerald-800">
-                      High-precision RTK coordinates locked • Connected to Enterprise Ledger
+                      Click anywhere on the map to add more trees, or adjust individual tree tags below
                     </div>
                   </div>
                 </div>
 
                 <span className="text-[10px] font-mono font-bold px-2.5 py-1 rounded bg-emerald-200 text-emerald-900 border border-emerald-300">
-                  RTK GPS Fix: ±{gpsCoords.accuracy ? gpsCoords.accuracy.toFixed(1) : '1.2'}m
+                  {treePins.length} Selected • RTK Fix: ±{gpsCoords?.accuracy ? gpsCoords.accuracy.toFixed(1) : '1.2'}m
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs">
-                <div className="p-2.5 bg-white rounded-xl border border-emerald-200 shadow-2xs">
-                  <span className="text-[10px] font-bold text-slate-500 uppercase block">Latitude</span>
-                  <span className="font-extrabold text-slate-900 font-mono text-xs">{gpsCoords.lat.toFixed(6)}° N</span>
-                </div>
-                <div className="p-2.5 bg-white rounded-xl border border-emerald-200 shadow-2xs">
-                  <span className="text-[10px] font-bold text-slate-500 uppercase block">Longitude</span>
-                  <span className="font-extrabold text-slate-900 font-mono text-xs">{gpsCoords.lng.toFixed(6)}° E</span>
-                </div>
-                <div className="p-2.5 bg-white rounded-xl border border-emerald-200 shadow-2xs">
-                  <span className="text-[10px] font-bold text-slate-500 uppercase block">Tree QR Tag Code</span>
-                  <span className="font-extrabold text-emerald-800 font-mono text-xs">{treeForm.rfidTag}</span>
-                </div>
-                <div className="p-2.5 bg-white rounded-xl border border-emerald-200 shadow-2xs">
-                  <span className="text-[10px] font-bold text-slate-500 uppercase block">Maturity Rule</span>
-                  <span className="font-extrabold text-amber-700 text-xs">{treeForm.ageYears} yrs (&ge;7y mature)</span>
-                </div>
+              <div className="overflow-x-auto rounded-xl border border-emerald-200 bg-white">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-emerald-50/80 text-emerald-950 font-extrabold uppercase text-[10px] tracking-wider border-b border-emerald-200">
+                    <tr>
+                      <th className="px-2.5 py-2">#</th>
+                      <th className="px-2.5 py-2">Selected Tree</th>
+                      <th className="px-2.5 py-2">Coordinates</th>
+                      <th className="px-2.5 py-2 text-right">Remove</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-emerald-100">
+                    {treePins.map((pin, idx) => (
+                      <tr key={pin.pinId} className="hover:bg-emerald-50/30">
+                        <td className="px-2.5 py-2 font-mono font-black text-emerald-800">{idx + 1}</td>
+                        <td className="px-2.5 py-2 font-bold text-slate-800">Tree #{idx + 1}</td>
+                        <td className="px-2.5 py-2 font-mono text-[11px] text-slate-700">
+                          {pin.lat.toFixed(5)}°N, {pin.lng.toFixed(5)}°E
+                        </td>
+                        <td className="px-2.5 py-2 text-right">
+                          <button
+                            type="button"
+                            onClick={() => removeTreePin(pin.pinId)}
+                            className="p-1 text-slate-400 hover:text-rose-600 rounded transition"
+                            title="Remove tree pin"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             </div>
           )}
@@ -1740,77 +1862,148 @@ export default function FieldInspectionModule({ onNavigateToGisStudio }) {
       )}
 
       {/* ── STEP 4: Capture Image ─────────────────────────────────────────── */}
-      {step === 4 && (
-        <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-5 space-y-4">
-          <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
-            <Camera className="w-4 h-4 text-emerald-700" />
-            Step 4 — Capture Field Photograph &amp; SHA-256 Seal
-          </h2>
-          <p className="text-xs text-slate-500">
-            Photograph the {assetType === 'POLOGEN' ? 'sapling grove' : 'tree trunk with Tree QR tag'}. The image is watermarked with farmer identity and sealed with Web Crypto SHA-256.
-          </p>
+      {step === 4 && (() => {
+        const isMultiTree = assetType === 'TREE' && treePins.length > 0;
+        const safeIdx = isMultiTree ? Math.min(activeTreePhotoIndex, treePins.length - 1) : 0;
+        const activePin = isMultiTree ? treePins[safeIdx] : null;
+        const currentPhoto = isMultiTree ? activePin?.photoUrl : capturedPhoto;
+        const currentHash = isMultiTree ? activePin?.photoHash : photoHash;
+        const capturedTreeCount = isMultiTree ? treePins.filter(p => !!p.photoUrl).length : 0;
 
-          {capturedPhoto ? (
-            <div className="space-y-3">
-              <div className="relative rounded-xl overflow-hidden border-2 border-emerald-500 shadow-md">
-                <img src={capturedPhoto} alt="Field capture" className="w-full max-h-72 object-cover" />
-                <div className="absolute top-2 right-2 bg-emerald-700 text-white text-[10px] font-bold px-2 py-0.5 rounded-lg flex items-center gap-1">
-                  <ShieldCheck className="w-3 h-3" /> SHA-256 Sealed
-                </div>
-              </div>
-              <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs font-mono text-emerald-800 break-all">
-                <span className="font-bold text-emerald-900">SHA-256: </span>{photoHash}
-              </div>
-              <button
-                type="button"
-                onClick={() => { setCapturedPhoto(null); setPhotoHash(null); setShowCamera(true); setTimeout(() => toggleWebcam(), 300); }}
-                className="text-xs text-slate-500 hover:text-slate-700 flex items-center gap-1"
-              >
-                <RefreshCw className="w-3 h-3" /> Re-take photo
-              </button>
+        return (
+          <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+                <Camera className="w-4 h-4 text-emerald-700" />
+                Step 4 — Capture Field Photograph &amp; SHA-256 Seal
+              </h2>
+              {isMultiTree && (
+                <span className={`text-[11px] font-mono font-bold px-2.5 py-1 rounded-lg border ${
+                  capturedTreeCount === treePins.length
+                    ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                    : 'bg-amber-50 text-amber-900 border-amber-200'
+                }`}>
+                  Tree Photos Captured: {capturedTreeCount} / {treePins.length}
+                </span>
+              )}
             </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <button
-                type="button"
-                onClick={() => { setShowCamera(true); setTimeout(() => toggleWebcam(), 300); }}
-                className="p-5 border-2 border-dashed border-emerald-400 rounded-xl bg-emerald-50 hover:bg-emerald-100 transition flex flex-col items-center text-center gap-2"
-              >
-                <div className="w-12 h-12 rounded-xl bg-emerald-700 text-white flex items-center justify-center">
-                  <Camera className="w-6 h-6" />
-                </div>
-                <div>
-                  <div className="font-extrabold text-emerald-900 text-sm">Open Device Camera</div>
-                  <div className="text-[11px] text-slate-500 mt-0.5">Real mobile or laptop webcam capture</div>
-                </div>
-              </button>
+            <p className="text-xs text-slate-500">
+              {isMultiTree
+                ? `Capture 1 watermarked & SHA-256 sealed photo for each of the ${treePins.length} selected tree(s).`
+                : `Photograph the ${assetType === 'POLOGEN' ? 'sapling grove' : 'tree trunk with Tree QR tag'}. The image is watermarked with farmer identity and sealed with Web Crypto SHA-256.`}
+            </p>
 
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="p-5 border-2 border-dashed border-sky-400 rounded-xl bg-sky-50 hover:bg-sky-100 transition flex flex-col items-center text-center gap-2"
-              >
-                <div className="w-12 h-12 rounded-xl bg-sky-700 text-white flex items-center justify-center">
-                  <Upload className="w-6 h-6" />
-                </div>
-                <div>
-                  <div className="font-extrabold text-sky-950 text-sm">Upload Photo / Gallery</div>
-                  <div className="text-[11px] text-slate-500 mt-0.5">Select image file from device storage</div>
-                </div>
-              </button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                capture="environment"
-                onChange={handleFileUpload}
-                className="hidden"
-              />
+            {isMultiTree && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {treePins.map((pin, idx) => {
+                  const isActive = idx === safeIdx;
+                  const hasPhoto = !!pin.photoUrl;
+                  return (
+                    <button
+                      key={pin.pinId}
+                      type="button"
+                      onClick={() => setActiveTreePhotoIndex(idx)}
+                      className={`p-3 rounded-xl border text-left transition flex items-center justify-between gap-2 ${
+                        isActive
+                          ? 'border-emerald-600 bg-emerald-50 ring-2 ring-emerald-200'
+                          : hasPhoto
+                            ? 'border-emerald-200 bg-emerald-50/40 hover:bg-emerald-50'
+                            : 'border-slate-200 bg-slate-50 hover:bg-slate-100'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-black text-slate-900 truncate">
+                          Tree #{idx + 1} • {pin.rfidTag}
+                        </div>
+                        <div className="text-[10px] font-mono text-slate-500 truncate">
+                          {pin.lat.toFixed(5)}°N, {pin.lng.toFixed(5)}°E
+                        </div>
+                      </div>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded flex-shrink-0 ${
+                        hasPhoto ? 'bg-emerald-600 text-white' : 'bg-amber-100 text-amber-800'
+                      }`}>
+                        {hasPhoto ? '✓ Captured' : 'Pending'}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
-            </div>
-          )}
-        </div>
-      )}
+            {currentPhoto ? (
+              <div className="space-y-3">
+                <div className="relative rounded-xl overflow-hidden border-2 border-emerald-500 shadow-md">
+                  <img src={currentPhoto} alt="Field capture" className="w-full max-h-72 object-cover" />
+                  <div className="absolute top-2 right-2 bg-emerald-700 text-white text-[10px] font-bold px-2 py-0.5 rounded-lg flex items-center gap-1">
+                    <ShieldCheck className="w-3 h-3" /> SHA-256 Sealed
+                  </div>
+                </div>
+                <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 text-xs font-mono text-emerald-800 break-all">
+                  <span className="font-bold text-emerald-900">SHA-256: </span>{currentHash}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (isMultiTree) {
+                      setTreePins(prev => prev.map((p, idx) => (idx === safeIdx ? { ...p, photoUrl: null, photoHash: null } : p)));
+                    } else {
+                      setCapturedPhoto(null);
+                      setPhotoHash(null);
+                    }
+                    setShowCamera(true);
+                    setTimeout(() => toggleWebcam(), 300);
+                  }}
+                  className="text-xs text-slate-500 hover:text-slate-700 flex items-center gap-1"
+                >
+                  <RefreshCw className="w-3 h-3" /> Re-take photo{isMultiTree ? ` for Tree #${safeIdx + 1}` : ''}
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <button
+                  type="button"
+                  onClick={() => { setShowCamera(true); setTimeout(() => toggleWebcam(), 300); }}
+                  className="p-5 border-2 border-dashed border-emerald-400 rounded-xl bg-emerald-50 hover:bg-emerald-100 transition flex flex-col items-center text-center gap-2"
+                >
+                  <div className="w-12 h-12 rounded-xl bg-emerald-700 text-white flex items-center justify-center">
+                    <Camera className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <div className="font-extrabold text-emerald-900 text-sm">
+                      Open Device Camera{isMultiTree ? ` (Tree #${safeIdx + 1})` : ''}
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">Real mobile or laptop webcam capture</div>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="p-5 border-2 border-dashed border-sky-400 rounded-xl bg-sky-50 hover:bg-sky-100 transition flex flex-col items-center text-center gap-2"
+                >
+                  <div className="w-12 h-12 rounded-xl bg-sky-700 text-white flex items-center justify-center">
+                    <Upload className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <div className="font-extrabold text-sky-950 text-sm">
+                      Upload Photo / Gallery{isMultiTree ? ` (Tree #${safeIdx + 1})` : ''}
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">Select image file from device storage</div>
+                  </div>
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={handleFileUpload}
+                  className="hidden"
+                />
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* ── STEP 5: Review & Success ── */}
       {step === 5 && (
@@ -1872,9 +2065,36 @@ export default function FieldInspectionModule({ onNavigateToGisStudio }) {
               </>
             ) : (
               <>
-                <div className="flex justify-between"><span className="text-slate-500">Tree QR Tag:</span><span className="font-bold text-amber-800">{treeForm.rfidTag}</span></div>
-                <div className="flex justify-between"><span className="text-slate-500">Age:</span><span className="font-bold text-amber-800">{treeForm.ageYears} yrs (Mature ≥7y Rule)</span></div>
-                <div className="flex justify-between"><span className="text-slate-500">GBH / Height:</span><span className="font-bold text-amber-800">{treeForm.gbhCm} cm / {treeForm.heightM} m</span></div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Trees Registered:</span>
+                  <span className="font-bold text-amber-800">{treePins.length || 1} Mature Tree{(treePins.length || 1) > 1 ? 's' : ''}</span>
+                </div>
+                {treePins.length > 0 && (
+                  <div className="pt-1 space-y-1.5 border-t border-slate-200">
+                    {treePins.map((pin, idx) => (
+                      <div key={pin.pinId} className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="text-slate-600">Tree #{idx + 1}:</span>
+                        <div className="flex items-center gap-2">
+                          <span className="font-bold text-slate-900">{pin.lat.toFixed(5)}°N, {pin.lng.toFixed(5)}°E</span>
+                          {(pin.photoUrl || capturedPhoto) && (
+                            <button
+                              type="button"
+                              onClick={() => setPhotoViewer({
+                                imageUrl: pin.photoUrl || capturedPhoto,
+                                title: `Tree #${idx + 1} Field Photo`,
+                                subtitle: `${selectedFarmer?.name} • ${pin.lat.toFixed(5)}°N, ${pin.lng.toFixed(5)}°E`,
+                                sha256: pin.photoHash || photoHash
+                              })}
+                              className="px-2 py-0.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-800 rounded font-bold text-[10px] transition"
+                            >
+                              View Photo
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 {treeForm.sourcePologenId && (
                   <div className="flex justify-between">
                     <span className="text-slate-500">From POLOGEN:</span>
@@ -1886,7 +2106,26 @@ export default function FieldInspectionModule({ onNavigateToGisStudio }) {
               </>
             )}
             <div className="flex justify-between"><span className="text-slate-500">GPS Location:</span><span className="font-bold text-slate-900">{gpsCoords?.lat.toFixed(5)}°N, {gpsCoords?.lng.toFixed(5)}°E</span></div>
-            <div className="flex justify-between"><span className="text-slate-500">SHA-256 Seal:</span><span className="font-bold text-emerald-800 truncate max-w-xs">{photoHash}</span></div>
+            <div className="flex justify-between items-center">
+              <span className="text-slate-500">SHA-256 Seal:</span>
+              <div className="flex items-center gap-2">
+                <span className="font-bold text-emerald-800 truncate max-w-xs">{photoHash}</span>
+                {assetType === 'POLOGEN' && capturedPhoto && (
+                  <button
+                    type="button"
+                    onClick={() => setPhotoViewer({
+                      imageUrl: capturedPhoto,
+                      title: 'POLOGEN Field Photo',
+                      subtitle: `${selectedFarmer?.name} (${selectedFarmer?.id})`,
+                      sha256: photoHash
+                    })}
+                    className="px-2 py-0.5 bg-emerald-100 hover:bg-emerald-200 text-emerald-800 rounded font-bold text-[10px] transition"
+                  >
+                    View Photo
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
 
           <div className="flex justify-center gap-3 pt-2">
@@ -2058,6 +2297,14 @@ export default function FieldInspectionModule({ onNavigateToGisStudio }) {
         </div>
       )}
 
+      <PhotoViewerModal
+        isOpen={!!photoViewer}
+        onClose={() => setPhotoViewer(null)}
+        imageUrl={photoViewer?.imageUrl}
+        title={photoViewer?.title}
+        subtitle={photoViewer?.subtitle}
+        sha256={photoViewer?.sha256}
+      />
     </div>
   );
 }

@@ -35,6 +35,8 @@ export default function MovementModule({ mode = null }) {
     harvestBatches,
     aggregations,
     activeRole,
+    activeFarmerId,
+    currentFarmer,
     farmers,
     trees,
     permits,
@@ -159,11 +161,18 @@ export default function MovementModule({ mode = null }) {
     return list;
   }, [permits, harvestBatches]);
 
+  const farmerScopedBatches = useMemo(() => {
+    if (activeRole === 'FARMER' && activeFarmerId) {
+      return harvestBatches.filter(b => b.farmerId === activeFarmerId || (currentFarmer?.name && b.farmerName === currentFarmer.name));
+    }
+    return harvestBatches;
+  }, [harvestBatches, activeRole, activeFarmerId, currentFarmer]);
+
   // Open Modal Helpers
   const openFarmDispatchModal = (preferredBatchId, intentDetails = {}) => {
-    const b = (preferredBatchId && harvestBatches.find(x => x.id === preferredBatchId)) ||
-      harvestBatches.find(x => x.status === 'IN_STOCK' || x.status === 'READY_FOR_DISPATCH') ||
-      harvestBatches[0];
+    const b = (preferredBatchId && farmerScopedBatches.find(x => x.id === preferredBatchId)) ||
+      farmerScopedBatches.find(x => x.status === 'IN_STOCK' || x.status === 'READY_FOR_DISPATCH') ||
+      farmerScopedBatches[0];
     const t = trees?.find(x => x.id === b?.treeId);
 
     const matchingTP = availableTransitPasses.find(p => p.batchId === b?.id || p.treeId === b?.treeId);
@@ -341,9 +350,13 @@ export default function MovementModule({ mode = null }) {
     addToast(`Aggregation Lot ${depotForm.batchId} dispatched to CPC Distillery!`, 'success');
   };
 
-  // Filtered movements based on dedicated page mode (not role-wise)
+  // Filtered movements based on dedicated page mode (and farmer-scoped for FARMER role)
   const filteredMovements = useMemo(() => {
     return movements.filter(m => {
+      if (activeRole === 'FARMER' && activeFarmerId) {
+        const matchesFarmer = m.farmerId === activeFarmerId || (currentFarmer?.name && m.farmerName === currentFarmer.name);
+        if (!matchesFarmer) return false;
+      }
       const type = m.movementType || (m.destinationType?.includes('Processing') ? 'AGGREGATOR_TO_DISTILLERY' : 'FARM_TO_AGGREGATOR');
       if (mode === 'FARM_TO_DEPOT' || mode === 'DEPOT_GATE_CHECK') return type === 'FARM_TO_AGGREGATOR';
       if (mode === 'DEPOT_TO_CPC' || mode === 'CPC_GATE_CHECK') return type === 'AGGREGATOR_TO_DISTILLERY';
@@ -353,7 +366,7 @@ export default function MovementModule({ mode = null }) {
       if (activeTab === 'RECON_QUEUE') return m.status === 'IN_TRANSIT';
       return true;
     });
-  }, [movements, activeTab, mode]);
+  }, [movements, activeTab, mode, activeRole, activeFarmerId, currentFarmer]);
 
   // Counts for tabs
   const farmToDepotCount = movements.filter(m => (m.movementType || (!m.destinationType?.includes('Processing') ? 'FARM_TO_AGGREGATOR' : '')) === 'FARM_TO_AGGREGATOR').length;
@@ -1398,7 +1411,7 @@ export default function MovementModule({ mode = null }) {
                   onChange={(e) => handleSelectBatch(e.target.value)}
                   className="w-full px-3 py-2 border rounded-lg font-mono font-bold bg-white text-xs"
                 >
-                  {harvestBatches.map(b => {
+                  {farmerScopedBatches.map(b => {
                     const t = trees?.find(x => x.id === b.treeId);
                     const pYear = b.plantingYear || t?.plantingYear || 2014;
                     const age = b.treeAgeYears || t?.ageYears || 12;

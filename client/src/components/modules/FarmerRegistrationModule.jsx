@@ -18,7 +18,9 @@ import {
   ExternalLink,
   Crosshair,
   Navigation,
-  Compass
+  Compass,
+  Camera,
+  Trash2
 } from 'lucide-react';
 
 export default function FarmerRegistrationModule({ onNavigate }) {
@@ -51,8 +53,58 @@ export default function FarmerRegistrationModule({ onNavigate }) {
     matureTreesCount: '',
     plantationName: '',
     registrationDate: new Date().toISOString().split('T')[0],
-    declarationAccepted: false
+    declarationAccepted: false,
+    photoUrl: '',
+    documents: {}
   });
+
+  const KYC_UPLOAD_SLOTS = [
+    { key: 'profilePhoto', label: 'Farmer Profile Photo', accept: 'image/*', hint: 'JPG / PNG passport photo', isPhoto: true },
+    { key: 'jamabandiDoc', label: 'Jamabandi / Land Patta', accept: '.pdf,image/*', hint: 'PDF or clear scan' },
+    { key: 'idProofDoc', label: 'Aadhaar / Govt ID Proof', accept: '.pdf,image/*', hint: 'PDF or image' },
+    { key: 'bankPassbookDoc', label: 'Bank Passbook / Cheque', accept: '.pdf,image/*', hint: 'For DBT verification' }
+  ];
+
+  const handleKycFileUpload = (slotKey, file) => {
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      addToast('File size must be under 5 MB', 'error');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = reader.result;
+      setFormData(prev => ({
+        ...prev,
+        ...(slotKey === 'profilePhoto' ? { photoUrl: dataUrl } : {}),
+        ...(slotKey === 'jamabandiDoc' ? { jamabandiDoc: file.name } : {}),
+        documents: {
+          ...(prev.documents || {}),
+          [slotKey]: {
+            name: file.name,
+            type: file.type,
+            size: file.size,
+            dataUrl,
+            uploadedAt: new Date().toISOString()
+          }
+        }
+      }));
+      addToast(`${file.name} attached to registration`);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleRemoveKycDoc = (slotKey) => {
+    setFormData(prev => {
+      const nextDocs = { ...(prev.documents || {}) };
+      delete nextDocs[slotKey];
+      return {
+        ...prev,
+        ...(slotKey === 'profilePhoto' ? { photoUrl: '' } : {}),
+        documents: nextDocs
+      };
+    });
+  };
 
   const [isLocating, setIsLocating] = useState(false);
   const [submittedApp, setSubmittedApp] = useState(null);
@@ -625,6 +677,84 @@ export default function FarmerRegistrationModule({ onNavigate }) {
                 className="w-full text-xs px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 font-mono"
               />
             </div>
+          </div>
+        </div>
+
+        {/* Section 4: Profile Photo & KYC Documents */}
+        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-4">
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div className="flex items-center gap-2">
+              <Camera className="w-4 h-4 text-emerald-700" />
+              <h2 className="text-sm font-black text-slate-900">
+                Section 4: Profile Photo & KYC Documents
+              </h2>
+            </div>
+            <span className="text-[11px] font-semibold text-slate-500">
+              Carried forward to Farmer Profile upon approval
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {KYC_UPLOAD_SLOTS.map(slot => {
+              const doc = formData.documents?.[slot.key];
+              return (
+                <div
+                  key={slot.key}
+                  className={`p-3 rounded-xl border transition ${
+                    doc ? 'border-emerald-200 bg-emerald-50/40' : 'border-slate-200 bg-slate-50/50'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <span className="text-xs font-bold text-slate-800">{slot.label}</span>
+                    {doc && (
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveKycDoc(slot.key)}
+                        className="p-1 text-slate-400 hover:text-rose-600 rounded transition"
+                        title="Remove file"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  {slot.isPhoto && formData.photoUrl ? (
+                    <div className="mb-2 flex items-center gap-2">
+                      <img
+                        src={formData.photoUrl}
+                        alt="Profile preview"
+                        className="w-12 h-12 rounded-lg object-cover border border-emerald-200"
+                      />
+                      <span className="text-[11px] text-emerald-700 font-semibold truncate">
+                        {doc?.name || 'Photo ready'}
+                      </span>
+                    </div>
+                  ) : doc ? (
+                    <div className="mb-2 flex items-center gap-1.5 text-[11px] text-emerald-700 font-semibold truncate">
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">{doc.name}</span>
+                    </div>
+                  ) : (
+                    <p className="text-[11px] text-slate-500 mb-2">{slot.hint}</p>
+                  )}
+
+                  <label className="inline-flex items-center justify-center gap-1.5 w-full px-2.5 py-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg text-[11px] font-bold cursor-pointer transition">
+                    <Upload className="w-3 h-3 text-emerald-700" />
+                    <span>{doc ? 'Replace File' : 'Upload File'}</span>
+                    <input
+                      type="file"
+                      accept={slot.accept}
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) handleKycFileUpload(slot.key, file);
+                        e.target.value = '';
+                      }}
+                    />
+                  </label>
+                </div>
+              );
+            })}
           </div>
         </div>
 

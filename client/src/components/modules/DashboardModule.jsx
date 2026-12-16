@@ -48,7 +48,9 @@ export default function DashboardModule({ onNavigateModule }) {
     labTests,
     domesticSales,
     inventory,
-    activeRole
+    activeRole,
+    activeFarmerId,
+    currentFarmer
   } = useEnterprise();
 
   // Metrics
@@ -59,8 +61,8 @@ export default function DashboardModule({ onNavigateModule }) {
   const inStockBottles = finishedProducts.filter(p => p.status === 'IN_VAULT_STOCK').length;
   const totalSaplings = (pologens || []).reduce((sum, p) => sum + (p.saplingCount || 0), 0);
 
-  // Default farmer context for FARMER role view (prefers demonstration farmer Manoj Kalita)
-  const myFarmer = farmers.find(f => f.isDemonstration || f.id === 'FRM-AS-03') || farmers[0] || {
+  // Farmer context for FARMER role view (scoped to logged-in farmer)
+  const myFarmer = currentFarmer || farmers.find(f => f.id === activeFarmerId) || farmers[0] || {
     id: 'FRM-AS-03',
     name: 'Manoj Kalita',
     village: 'Mohuramukh Gaon, Mouza Bokakhat',

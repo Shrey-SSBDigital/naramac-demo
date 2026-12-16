@@ -3,14 +3,13 @@ import { useNavigate } from '@tanstack/react-router';
 import { useEnterprise } from '../../context/EnterpriseContext';
 import { USER_ROLES } from '../../data/mockEnterpriseData';
 import { getDefaultRouteForRole } from '../../utils/rbacConfig';
-import { Search, RotateCcw, ShieldCheck, Bell, ChevronDown, Check, Sparkles, Building2, LogOut, Menu } from 'lucide-react';
+import { Search, ShieldCheck, Bell, ChevronDown, Check, Sparkles, Building2, LogOut, Menu } from 'lucide-react';
 import FacilityRegistryModal from '../common/FacilityRegistryModal';
 
 export default function EnterpriseNavbar({ activeModule, onSelectModule, onOpenTraceSearch, onToggleSidebar }) {
   const {
     activeRole,
-    logout,
-    resetToInitialData
+    logout
   } = useEnterprise();
   const navigate = useNavigate();
   const [showFacilitiesModal, setShowFacilitiesModal] = useState(false);
@@ -105,20 +104,6 @@ export default function EnterpriseNavbar({ activeModule, onSelectModule, onOpenT
               <span className="text-slate-900 font-extrabold">{currentRole.name}</span>
             </div>
           </div>
-
-          {/* Reset Demo Data Button */}
-          <button
-            onClick={() => {
-              if (window.confirm('Restore all portal records to their initial baseline state?')) {
-                resetToInitialData();
-              }
-            }}
-            title="Restore baseline records"
-            className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-slate-600 bg-white border border-slate-200 hover:bg-slate-100 hover:text-slate-900 rounded-xl transition shadow-xs"
-          >
-            <RotateCcw className="w-3.5 h-3.5 text-slate-400" />
-            <span className="hidden sm:inline">Reset Data</span>
-          </button>
 
           {/* Sign Out / Exit to Login Page */}
           <button

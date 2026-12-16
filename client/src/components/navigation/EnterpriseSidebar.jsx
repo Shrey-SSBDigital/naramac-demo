@@ -47,6 +47,7 @@ export default function EnterpriseSidebar({
 }) {
   const {
     activeRole,
+    currentUser,
     logout,
     farmers,
     farmerApplications,
@@ -111,6 +112,7 @@ export default function EnterpriseSidebar({
         { id: 'FARMERS', name: 'Farmer Registry', icon: Users, badge: farmers.length, path: '/farmer' },
         { id: 'FARMER_REGISTER', name: 'Farmer Registration Form', icon: UserPlus, badge: 'New', highlight: true, path: '/farmer/register' },
         { id: 'FARMER_APPROVALS', name: 'Farmer Approvals', icon: ShieldCheck, badge: farmerApplications.filter(a => a.status !== 'APPROVED').length || null, highlight: true, path: '/farmer/approvals' },
+        { id: 'FARMER_PROFILE', name: activeRole === 'FARMER' ? 'My Profile & Documents' : 'View Farmer Profile', icon: Users, path: '/farmer/profile' },
         { id: 'FARMER_HARVEST_HISTORY', name: 'Farmer Harvest History', icon: FileSpreadsheet, badge: 'Admin', path: '/farmer/harvest-history' }
       ]
     },
@@ -290,7 +292,9 @@ export default function EnterpriseSidebar({
                 Active Role
               </div>
               <div className="text-xs font-bold text-slate-900 truncate">
-                {currentRoleConfig.name}
+                {activeRole === 'FARMER' && currentUser?.farmerName
+                  ? `${currentUser.farmerName} (${currentUser.farmerId})`
+                  : currentRoleConfig.name}
               </div>
             </div>
             <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 flex-shrink-0">

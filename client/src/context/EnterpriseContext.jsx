@@ -1,4 +1,4 @@
-import React, { createContext, useContext } from 'react';
+import React, { createContext, useContext, useMemo } from 'react';
 import {
   USER_ROLES,
   MOCK_COLLECTION_CENTRES,
@@ -7,6 +7,7 @@ import {
   ROLE_CREDENTIALS
 } from '../data/mockEnterpriseData';
 import { useStore } from '../store/useStore';
+import { enterpriseApi } from '../services/enterpriseApi';
 
 const EnterpriseContext = createContext(null);
 
@@ -74,16 +75,21 @@ export function EnterpriseProvider({ children }) {
     }, 4000);
   };
 
+  const activeFarmerId = activeRole === 'FARMER' ? (currentUser?.farmerId || farmers[0]?.id || 'FRM-AS-01') : null;
+  const currentFarmer = activeFarmerId ? (farmers.find(f => f.id === activeFarmerId) || farmers[0] || null) : null;
+
   const login = (roleId, customCreds = {}) => {
     const cred = ROLE_CREDENTIALS.find(r => r.role === roleId) || ROLE_CREDENTIALS[0];
+    const resolvedFarmerId = customCreds.farmerId || cred.farmerId || (cred.role === 'FARMER' ? farmers[0]?.id : null);
+    const resolvedFarmerName = customCreds.farmerName || cred.farmerName || (cred.role === 'FARMER' ? farmers[0]?.name : null);
     const userObj = {
       role: cred.role,
       username: customCreds.username || cred.username,
-      name: cred.roleName,
+      name: cred.role === 'FARMER' && resolvedFarmerName ? `Farmer: ${resolvedFarmerName}` : cred.roleName,
       badge: cred.badge,
       defaultRoute: cred.defaultRoute,
-      farmerId: cred.farmerId || null,
-      farmerName: cred.farmerName || null,
+      farmerId: resolvedFarmerId,
+      farmerName: resolvedFarmerName,
       isAuthenticated: true
     };
     setCurrentUser(userObj);
@@ -92,8 +98,30 @@ export function EnterpriseProvider({ children }) {
       localStorage.setItem('NERAMAC_CURRENT_USER', JSON.stringify(userObj));
       localStorage.setItem('NERAMAC_ACTIVE_ROLE', cred.role);
     } catch (e) {}
-    addToast(`Signed in successfully as ${cred.roleName}`, 'success');
-    return cred;
+    addToast(`Signed in successfully as ${userObj.name}`, 'success');
+    return { ...cred, farmerId: resolvedFarmerId, farmerName: resolvedFarmerName };
+  };
+
+  const updateFarmerProfile = (farmerId, profileUpdates = {}) => {
+    const updatedFarmers = farmers.map(f => {
+      if (f.id === farmerId) {
+        return {
+          ...f,
+          ...profileUpdates,
+          documents: {
+            ...(f.documents || {}),
+            ...(profileUpdates.documents || {})
+          }
+        };
+      }
+      return f;
+    });
+    setFarmers(updatedFarmers);
+    persistState({ farmers: updatedFarmers });
+    enterpriseApi.updateFarmerProfile(farmerId, profileUpdates);
+    logAudit('UPDATE_FARMER_PROFILE', 'Farmer Profile', `Updated profile/documents for farmer ${farmerId}`, farmerId);
+    addToast(`Farmer profile updated for ${farmerId}`, 'success');
+    return updatedFarmers.find(f => f.id === farmerId) || null;
   };
 
   const logout = () => {
@@ -144,6 +172,9 @@ export function EnterpriseProvider({ children }) {
     });
     addToast(`Trees re-armed to MATURE_GROWING for repeat testing (${farmerId || 'All Growers'})`, 'success');
   };
+
+  // Media upload helper (persists to /api/media/upload with offline dataUrl fallback)
+  const uploadMedia = async (payload) => enterpriseApi.uploadMedia(payload);
 
   // Helper to record an audit log event
   const logAudit = (action, module, details, entityId) => {
@@ -294,6 +325,12 @@ export function EnterpriseProvider({ children }) {
       latitude: homeLat,
       longitude: homeLng,
       gpsAccuracyMeters: app.gpsAccuracyMeters || '± 4.5m',
+      photoUrl: app.photoUrl || app.documents?.profilePhoto?.dataUrl || '',
+      documents: app.documents || {},
+      email: app.email || '',
+      bankName: app.bankName || '',
+      accountNumber: app.bankAccountNumber || app.accountNumber || '',
+      ifscCode: app.ifscCode || '',
       isDemonstration: true
     };
 
@@ -650,14 +687,14 @@ export function EnterpriseProvider({ children }) {
     return newPologen;
   };
 
-  const addTree = (treeData) => {
-    const id = `TRE-AS-${String(trees.length + 1).padStart(3, '0')}`;
+  const buildTreeRecord = (treeData, seqIndex) => {
+    const id = `TRE-AS-${String(seqIndex).padStart(3, '0')}`;
     const plantation = plantations.find(p => p.id === treeData.plantationId);
     const farmer = farmers.find(f => f.id === (treeData.farmerId || plantation?.farmerId));
     const lat = typeof treeData.gpsLatitude === 'number' ? treeData.gpsLatitude : (treeData.coordinates ? treeData.coordinates[0] : 26.5208);
     const lng = typeof treeData.gpsLongitude === 'number' ? treeData.gpsLongitude : (treeData.coordinates ? treeData.coordinates[1] : 93.9790);
 
-    const newTree = {
+    return {
       id,
       farmerId: farmer?.id || plantation?.farmerId || 'FRM-AS-01',
       farmerName: farmer?.name || plantation?.farmerName || 'Bhaben Saikia',
@@ -676,6 +713,10 @@ export function EnterpriseProvider({ children }) {
       gpsLongitude: lng,
       ...treeData
     };
+  };
+
+  const addTree = (treeData) => {
+    const newTree = buildTreeRecord(treeData, trees.length + 1);
     const updated = [newTree, ...trees];
     setTrees(updated);
 
@@ -694,9 +735,48 @@ export function EnterpriseProvider({ children }) {
     setPlantations(updatedPlantations);
 
     persistState({ trees: updated, plantations: updatedPlantations });
-    logAudit('REGISTER_TREE', 'Plantation & Trees', `Geo-tagged mature tree ${id} (≥7 yrs) attached to Farmer ${newTree.farmerName} in ${newTree.plantationId}`, id);
-    addToast(`Tree ${id} pinned and attached to Farmer ${newTree.farmerName}`);
+    enterpriseApi.createItem('trees', newTree);
+    logAudit('REGISTER_TREE', 'Plantation & Trees', `Geo-tagged mature tree ${newTree.id} (≥7 yrs) attached to Farmer ${newTree.farmerName} in ${newTree.plantationId}`, newTree.id);
+    addToast(`Tree ${newTree.id} pinned and attached to Farmer ${newTree.farmerName}`);
     return newTree;
+  };
+
+  const addTreesBatch = (treeDataList = []) => {
+    if (!Array.isArray(treeDataList) || treeDataList.length === 0) return [];
+    const newTrees = treeDataList.map((td, idx) => buildTreeRecord(td, trees.length + 1 + idx));
+    const updated = [...newTrees.slice().reverse(), ...trees];
+    setTrees(updated);
+
+    const countByPlantation = newTrees.reduce((acc, t) => {
+      acc[t.plantationId] = (acc[t.plantationId] || 0) + 1;
+      return acc;
+    }, {});
+
+    const updatedPlantations = plantations.map(p => {
+      const addedCount = countByPlantation[p.id] || 0;
+      if (addedCount > 0) {
+        const newMature = (p.matureTrees || 0) + addedCount;
+        return {
+          ...p,
+          matureTrees: newMature,
+          totalTrees: newMature + (p.youngTrees || 0)
+        };
+      }
+      return p;
+    });
+    setPlantations(updatedPlantations);
+
+    persistState({ trees: updated, plantations: updatedPlantations });
+    enterpriseApi.createTreesBatch(newTrees);
+    const first = newTrees[0];
+    logAudit(
+      'REGISTER_TREE',
+      'Plantation & Trees',
+      `Geo-tagged ${newTrees.length} mature tree(s) (${newTrees.map(t => t.id).join(', ')}) attached to Farmer ${first.farmerName}`,
+      first.id
+    );
+    addToast(`${newTrees.length} mature tree(s) pinned and attached to Farmer ${first.farmerName}`);
+    return newTrees;
   };
 
   // 3. Inoculation
@@ -1748,8 +1828,12 @@ export function EnterpriseProvider({ children }) {
     }) => {
       const resolvedBatches = hbtBatches.filter(Boolean);
       const batchIds = resolvedBatches.map(b => b.id);
+      const transitPassNumbers = [...new Set(resolvedBatches.map(b => b.transitPassNumber).filter(Boolean))];
       const harvestIds = [...new Set(resolvedBatches.map(b => b.harvestAuthId || b.harvestId).filter(Boolean))];
-      const harvestOps = explicitHarvestOps || harvests.filter(h => harvestIds.includes(h.id));
+      const harvestOps = explicitHarvestOps || harvests.filter(h =>
+        harvestIds.includes(h.id) ||
+        batchIds.includes(h.batchGeneratedId)
+      );
       const treeIds = [
         ...new Set([
           ...resolvedBatches.map(b => b.treeId),
@@ -1758,6 +1842,7 @@ export function EnterpriseProvider({ children }) {
         ].filter(Boolean))
       ];
       const matchedTrees = explicitTrees || trees.filter(t => treeIds.includes(t.id));
+      const pologenIds = [...new Set(matchedTrees.map(t => t.sourcePologenId).filter(Boolean))];
 
       const farmerIds = [
         ...new Set([
@@ -1796,8 +1881,14 @@ export function EnterpriseProvider({ children }) {
       const matchedPlantations = plantations.filter(
         p => matchedFarmers.some(f => f.id === p.farmerId) || resolvedBatches.some(b => b.plantationId === p.id)
       );
+      const matchedPologens = pologens.filter(
+        p => pologenIds.includes(p.id) || matchedPlantations.some(plt => plt.id === p.plantationId)
+      );
       const matchedInocs = inoculations.filter(
-        i => treeIds.includes(i.treeId) || matchedPlantations.some(p => p.id === i.plantationId)
+        i =>
+          treeIds.includes(i.treeId) ||
+          pologenIds.includes(i.pologenId) ||
+          matchedPlantations.some(p => p.id === i.plantationId)
       );
       const matchedMovements = movements.filter(
         m =>
@@ -1810,7 +1901,8 @@ export function EnterpriseProvider({ children }) {
         pmt =>
           treeIds.includes(pmt.treeId) ||
           batchIds.includes(pmt.batchId) ||
-          harvestIds.includes(pmt.authorisationId)
+          harvestIds.includes(pmt.authorisationId) ||
+          transitPassNumbers.includes(pmt.permitNumber)
       );
       const exportBatch =
         explicitExportBatch ||
@@ -1840,6 +1932,8 @@ export function EnterpriseProvider({ children }) {
         farmer: matchedFarmers[0] || null,
         plantations: matchedPlantations,
         plantation: matchedPlantations[0] || null,
+        pologens: matchedPologens,
+        pologen: matchedPologens[0] || null,
         inoculation: matchedInocs[0] || null,
         inoculations: matchedInocs,
         movements: matchedMovements,
@@ -2109,12 +2203,109 @@ export function EnterpriseProvider({ children }) {
     return null;
   };
 
+  // Live computed Depot & Processing Center Storage based on real In/Out wood and processed outputs
+  const liveCollectionCentres = useMemo(() => {
+    const baseDepots = store.collectionCentres || MOCK_COLLECTION_CENTRES;
+    return baseDepots.map(depot => {
+      const isGolaghat = depot.id === 'DEPOT-GLT-01' || depot.cluster?.includes('Golaghat');
+      const matchesCluster = (loc = '', clus = '') =>
+        isGolaghat
+          ? (loc.includes('Golaghat') || clus.includes('Golaghat') || (!loc.includes('Kadamtala') && !clus.includes('Tripura')))
+          : (loc.includes('Kadamtala') || loc.includes('Tripura') || clus.includes('Kadamtala') || clus.includes('Tripura'));
+
+      const unaggStockBatches = harvestBatches.filter(
+        b => b.status === 'IN_STOCK' && !b.parentOfAggregation && matchesCluster(b.currentLocation, b.cluster)
+      );
+      const depotLots = aggregations.filter(
+        a =>
+          (a.status === 'POOLED_AT_DEPOT' || a.status === 'READY_FOR_CPC') &&
+          matchesCluster(a.depotName, a.depotId)
+      );
+
+      const unaggKg = unaggStockBatches.reduce((s, b) => s + (parseFloat(b.netWeightKg) || 0), 0);
+      const lotKg = depotLots.reduce((s, a) => s + (parseFloat(a.totalWeightKg) || 0), 0);
+      const currentStockKg = Math.round((unaggKg + lotKg) * 10) / 10;
+
+      const receivedMovs = movements.filter(
+        m => m.movementType === 'FARM_TO_AGGREGATOR' && m.status === 'RECEIVED_VERIFIED' && matchesCluster(m.destinationName, m.destinationFacilityId)
+      );
+      const dispatchedMovs = movements.filter(
+        m => m.movementType === 'AGGREGATOR_TO_DISTILLERY' && matchesCluster(m.sourceName, m.sourceFacilityId)
+      );
+      const totalInKg = Math.round(receivedMovs.reduce((s, m) => s + (parseFloat(m.receivedWeightKg ?? m.dispatchWeightKg) || 0), 0) * 10) / 10;
+      const totalOutKg = Math.round(dispatchedMovs.reduce((s, m) => s + (parseFloat(m.dispatchWeightKg) || 0), 0) * 10) / 10;
+      const capacityKg = depot.capacityKg || 5000;
+
+      return {
+        ...depot,
+        currentStockKg,
+        unaggregatedStockKg: Math.round(unaggKg * 10) / 10,
+        pooledLotStockKg: Math.round(lotKg * 10) / 10,
+        totalInKg,
+        totalOutKg,
+        availableCapacityKg: Math.max(0, Math.round((capacityKg - currentStockKg) * 10) / 10),
+        utilizationPct: Math.min(100, Math.round((currentStockKg / capacityKg) * 1000) / 10),
+        activeBatches: unaggStockBatches.length + depotLots.length
+      };
+    });
+  }, [store.collectionCentres, harvestBatches, aggregations, movements]);
+
+  const liveProcessingCentres = useMemo(() => {
+    const baseCpcs = store.processingCentres || MOCK_PROCESSING_CENTRES;
+    return baseCpcs.map(cpc => {
+      const isGolaghat = cpc.id === 'CPC-GLT-01' || cpc.cluster?.includes('Golaghat');
+      const matchesCluster = (name = '', clus = '') =>
+        isGolaghat
+          ? (name.includes('Golaghat') || clus.includes('Golaghat') || (!name.includes('Kadamtala') && !clus.includes('Tripura')))
+          : (name.includes('Kadamtala') || name.includes('Tripura') || clus.includes('Kadamtala') || clus.includes('Tripura'));
+
+      const cpcLots = aggregations.filter(
+        a => a.status === 'AT_CPC_DISTILLERY' && matchesCluster(a.depotName, a.originCluster)
+      );
+      const cpcDirectBatches = harvestBatches.filter(
+        b => b.status === 'AT_CPC_DISTILLERY' && !b.parentOfAggregation && matchesCluster(b.currentLocation, b.cluster)
+      );
+      const rawWoodStockKg = Math.round((
+        cpcLots.reduce((s, a) => s + (parseFloat(a.totalWeightKg) || 0), 0) +
+        cpcDirectBatches.reduce((s, b) => s + (parseFloat(b.netWeightKg) || 0), 0)
+      ) * 10) / 10;
+
+      const cpcRuns = distillations.filter(d => matchesCluster(d.cpcName, d.originCluster));
+      const totalChargedWoodKg = Math.round(cpcRuns.reduce((s, d) => s + (parseFloat(d.inputWoodKg) || 0), 0) * 10) / 10;
+      const unpackagedRuns = cpcRuns.filter(d => !d.finishedPacksGenerated);
+      const processedOilMl = Math.round(unpackagedRuns.reduce((s, d) => s + (parseFloat(d.outputPureOudOilMl) || 0), 0) * 10) / 10;
+      const processedChipsKg = Math.round(unpackagedRuns.reduce((s, d) => s + (parseFloat(d.outputChipsKg) || 0), 0) * 10) / 10;
+      const processedRawWoodKg = Math.round(unpackagedRuns.reduce((s, d) => s + (parseFloat(d.outputRawWoodKg) || 0), 0) * 10) / 10;
+      const activeStills = cpcRuns.filter(d => d.status === 'IN_DISTILLATION' || d.status === 'IN_LAB_TESTING').length;
+
+      const receivedAtCpc = movements.filter(
+        m => m.movementType === 'AGGREGATOR_TO_DISTILLERY' && m.status === 'RECEIVED_VERIFIED' && matchesCluster(m.destinationName, m.destinationFacilityId)
+      );
+      const totalInWoodKg = Math.round(receivedAtCpc.reduce((s, m) => s + (parseFloat(m.receivedWeightKg ?? m.dispatchWeightKg) || 0), 0) * 10) / 10;
+
+      return {
+        ...cpc,
+        rawWoodStockKg,
+        totalInWoodKg,
+        totalChargedWoodKg,
+        processedOilMl,
+        processedChipsKg,
+        processedRawWoodKg,
+        activeStills,
+        readyLotsCount: cpcLots.length + cpcDirectBatches.length
+      };
+    });
+  }, [store.processingCentres, aggregations, harvestBatches, distillations, movements]);
+
   return (
     <EnterpriseContext.Provider
       value={{
+        ...store,
         activeRole,
         setActiveRole: handleSetRole,
         currentUser,
+        activeFarmerId,
+        currentFarmer,
         login,
         logout,
         searchQuery,
@@ -2146,8 +2337,8 @@ export function EnterpriseProvider({ children }) {
         domesticSales,
         inventory,
         auditLogs,
-        collectionCentres: MOCK_COLLECTION_CENTRES,
-        processingCentres: MOCK_PROCESSING_CENTRES,
+        collectionCentres: liveCollectionCentres,
+        processingCentres: liveProcessingCentres,
         facilities: MOCK_FACILITIES,
 
         // System status
@@ -2170,9 +2361,11 @@ export function EnterpriseProvider({ children }) {
         approveFarmerApplication,
         rejectFarmerApplication,
         addFarmer,
+        updateFarmerProfile,
         addPlantation,
         addPologen,
         addTree,
+        addTreesBatch,
         addInoculation,
         applyHarvest,
         neramacVerifyHarvest,
@@ -2195,6 +2388,7 @@ export function EnterpriseProvider({ children }) {
         createShipmentLot,
         createDomesticSale,
         logAudit,
+        uploadMedia,
         resolveTraceability
       }}
     >

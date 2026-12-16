@@ -3,6 +3,7 @@ import { useEnterprise } from '../../context/EnterpriseContext';
 import DataTable from '../common/DataTable';
 import StatusBadge from '../common/StatusBadge';
 import Modal from '../common/Modal';
+import PhotoViewerModal from '../common/PhotoViewerModal';
 import { generateSyntheticFieldPhoto, computeRealSha256 } from '../../utils/photoCaptureUtils';
 import { useAppRouter } from '../../router/useAppRouter';
 import {
@@ -54,9 +55,9 @@ export default function HarvestModule({ mode = null }) {
     inoculations,
     permits,
     activeRole,
+    activeFarmerId,
     setDispatchIntent,
     rearmFarmerTrees,
-    resetToInitialData,
     addToast
   } = useEnterprise();
   const { navigate } = useAppRouter();
@@ -76,6 +77,7 @@ export default function HarvestModule({ mode = null }) {
 
   const [selectedHarvest, setSelectedHarvest] = useState(null);
   const [selectedBatchForPass, setSelectedBatchForPass] = useState(null);
+  const [photoViewer, setPhotoViewer] = useState(null);
 
   // NERAMAC Verification Modal State
   const [isNeramacModalOpen, setIsNeramacModalOpen] = useState(false);
@@ -174,8 +176,11 @@ export default function HarvestModule({ mode = null }) {
 
   // Synced Farmer & Dedicated Form State
   const currentFarmer = useMemo(() => {
+    if (activeRole === 'FARMER' && activeFarmerId) {
+      return farmers.find(f => f.id === activeFarmerId) || farmers[0];
+    }
     return farmers.find(f => f.id === selectedFarmerId) || farmers[0];
-  }, [farmers, selectedFarmerId]);
+  }, [farmers, selectedFarmerId, activeRole, activeFarmerId]);
 
   const farmerMatureTrees = useMemo(() => {
     return trees.filter(t => t.farmerId === currentFarmer?.id && (t.ageYears >= 7 || (t.plantingYear && t.plantingYear <= 2019)) && t.status !== 'HARVESTED');
@@ -855,6 +860,23 @@ export default function HarvestModule({ mode = null }) {
 
         return (
           <div className="flex items-center gap-1.5 flex-wrap">
+            {(h.photoUrl || h.stumpPhotoUrl) && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setPhotoViewer({
+                    imageUrl: h.stumpPhotoUrl || h.photoUrl,
+                    title: h.stumpPhotoUrl ? `Felled Stump Photo: ${h.id}` : `Harvest Photo: ${h.id}`,
+                    subtitle: `${h.farmerName} • ${h.treeId}`,
+                    sha256: h.stumpPhotoHash || h.photoHash
+                  });
+                }}
+                className="px-2.5 py-1 text-xs font-bold text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg transition"
+              >
+                View Photo
+              </button>
+            )}
             {/* STAGE 1 & 2: SUBMITTED DIRECTLY TO DFO -> AWAITING DFO SANCTION */}
             {(h.status === 'SUBMITTED_AWAITING_NERAMAC' || h.status === 'NERAMAC_VERIFIED_AWAITING_DFO' || h.status === 'SUBMITTED_AWAITING_DFO' || h.status === 'PENDING_DFO_SANCTION') && (
               <>
@@ -1032,16 +1054,6 @@ export default function HarvestModule({ mode = null }) {
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            <button
-              type="button"
-              onClick={() => resetToInitialData()}
-              className="px-3 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 border border-slate-200 text-slate-600 hover:bg-slate-100 shadow-xs"
-              title="Restore records to initial baseline"
-            >
-              <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
-              <span>Reset Data</span>
-            </button>
-
             {!mode && (isFarmerRole || isFaRole) && (
               <button
                 onClick={() => setActiveTab('NEW_APP')}
@@ -1323,6 +1335,101 @@ export default function HarvestModule({ mode = null }) {
             searchPlaceholder="Search your harvest applications..."
             onRowClick={(h) => setSelectedHarvest(h)}
           />
+
+          {/* Harvested Trees & POLOGENs for this Farmer */}
+          {(() => {
+            const farmerHarvestedTrees = (trees || []).filter(
+              t => t.farmerId === currentFarmer?.id && t.status === 'HARVESTED'
+            );
+            const farmerHarvestedPologens = (pologens || []).filter(
+              p => p.farmerId === currentFarmer?.id && (p.status === 'HARVESTED' || p.isHarvested)
+            );
+            return (
+              <div className="bg-white p-5 rounded-2xl border border-amber-200 shadow-xs space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-100 pb-2.5">
+                  <div className="flex items-center gap-2">
+                    <Trees className="w-4 h-4 text-amber-700" />
+                    <h3 className="text-sm font-black text-slate-900">
+                      Harvested Trees &amp; POLOGENs
+                    </h3>
+                  </div>
+                  <span className="text-[11px] font-mono font-bold px-2.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">
+                    {farmerHarvestedTrees.length} Trees • {farmerHarvestedPologens.length} POLOGENs
+                  </span>
+                </div>
+
+                {farmerHarvestedTrees.length === 0 && farmerHarvestedPologens.length === 0 ? (
+                  <div className="p-5 text-center text-xs text-slate-400 bg-slate-50 rounded-xl border border-slate-200">
+                    No harvested trees or POLOGEN blocks yet for {currentFarmer?.name || 'this farmer'}.
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {farmerHarvestedTrees.length > 0 && (
+                      <div className="overflow-x-auto rounded-xl border border-amber-200">
+                        <table className="w-full text-left text-xs">
+                          <thead className="bg-amber-50/80 text-amber-950 font-extrabold uppercase text-[10px] tracking-wider border-b border-amber-200">
+                            <tr>
+                              <th className="px-3 py-2">Harvested Tree ID</th>
+                              <th className="px-3 py-2">Plantation</th>
+                              <th className="px-3 py-2">Source POLOGEN</th>
+                              <th className="px-3 py-2 text-right">Age / Girth</th>
+                              <th className="px-3 py-2">GPS Coordinates</th>
+                              <th className="px-3 py-2 text-right">Status</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-amber-100/70">
+                            {farmerHarvestedTrees.map(t => (
+                              <tr key={t.id} className="hover:bg-amber-50/30">
+                                <td className="px-3 py-2 font-mono font-extrabold text-amber-900">{t.id}</td>
+                                <td className="px-3 py-2 text-slate-700">{t.plantationName || t.plantationId}</td>
+                                <td className="px-3 py-2 font-mono text-[11px] text-slate-600">{t.sourcePologenId || 'Independent'}</td>
+                                <td className="px-3 py-2 text-right font-mono font-bold text-slate-800">
+                                  {t.ageYears}y • {t.girthCm || t.gbhCm || 60}cm
+                                </td>
+                                <td className="px-3 py-2 font-mono text-[11px] text-slate-600">
+                                  {Number.isFinite(Number(t.gpsLatitude)) && Number.isFinite(Number(t.gpsLongitude))
+                                    ? `${Number(t.gpsLatitude).toFixed(4)}°N, ${Number(t.gpsLongitude).toFixed(4)}°E`
+                                    : '—'}
+                                </td>
+                                <td className="px-3 py-2 text-right"><StatusBadge status={t.status} /></td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+
+                    {farmerHarvestedPologens.length > 0 && (
+                      <div className="overflow-x-auto rounded-xl border border-amber-200">
+                        <table className="w-full text-left text-xs">
+                          <thead className="bg-amber-50/80 text-amber-950 font-extrabold uppercase text-[10px] tracking-wider border-b border-amber-200">
+                            <tr>
+                              <th className="px-3 py-2">Harvested POLOGEN ID</th>
+                              <th className="px-3 py-2">Block Name</th>
+                              <th className="px-3 py-2">Plantation</th>
+                              <th className="px-3 py-2 text-right">Saplings</th>
+                              <th className="px-3 py-2 text-right">Status</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-amber-100/70">
+                            {farmerHarvestedPologens.map(p => (
+                              <tr key={p.id} className="hover:bg-amber-50/30">
+                                <td className="px-3 py-2 font-mono font-extrabold text-amber-900">{p.id}</td>
+                                <td className="px-3 py-2 font-bold text-slate-800">{p.name}</td>
+                                <td className="px-3 py-2 font-mono text-[11px] text-slate-600">{p.plantationName || p.plantationId}</td>
+                                <td className="px-3 py-2 text-right font-mono font-bold text-slate-800">{p.saplingCount || 0}</td>
+                                <td className="px-3 py-2 text-right"><StatusBadge status={p.status || 'HARVESTED'} /></td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })()}
         </div>
       )}
 
@@ -2676,6 +2783,15 @@ export default function HarvestModule({ mode = null }) {
           </div>
         </Modal>
       )}
+
+      <PhotoViewerModal
+        isOpen={!!photoViewer}
+        onClose={() => setPhotoViewer(null)}
+        imageUrl={photoViewer?.imageUrl}
+        title={photoViewer?.title}
+        subtitle={photoViewer?.subtitle}
+        sha256={photoViewer?.sha256}
+      />
     </div>
   );
 }
