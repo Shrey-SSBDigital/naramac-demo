@@ -14,6 +14,27 @@ app.use(cors());
 app.use(express.json({ limit: '25mb' }));
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
 
+// Ensure MongoDB connection & startup hydration run in both local and serverless (Vercel) modes
+let initPromise = null;
+function ensureInitialized() {
+  if (!initPromise) {
+    initPromise = (async () => {
+      const connected = await connectDatabase();
+      if (connected) {
+        await storeModel.syncWithMongoOnStartup();
+      }
+    })().catch((err) => {
+      console.error('[Init] Database initialization error:', err.message);
+    });
+  }
+  return initPromise;
+}
+
+app.use('/api', async (req, res, next) => {
+  await ensureInitialized();
+  next();
+});
+
 // Domain MVC API Routes
 app.use('/api/farmers', require(path.join(__dirname, 'routes/farmerRoutes')));
 app.use('/api/plantations', require(path.join(__dirname, 'routes/plantationRoutes')));
@@ -72,10 +93,7 @@ app.use((err, req, res, next) => {
 
 // Start Server only if run directly
 if (require.main === module) {
-  connectDatabase().then((connected) => {
-    if (connected) {
-      storeModel.syncWithMongoOnStartup();
-    }
+  ensureInitialized().then(() => {
     const server = app.listen(PORT, () => {
       console.log(`================================================================`);
       console.log(` NERAMAC Agarwood Supply Chain Traceability System (ASCTS)`);
