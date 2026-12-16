@@ -13,7 +13,23 @@ class EnterpriseStoreModel {
   constructor(initialDataFn) {
     this.initialDataFn = initialDataFn;
     this.memoryDb = null;
+    this.mongoSyncQueues = new Map();
     this.load();
+  }
+
+  dedupeItems(items) {
+    if (!Array.isArray(items)) return [];
+    const seen = new Set();
+    const out = [];
+    for (const item of items) {
+      const key = item?.id || item?.serialNumber;
+      if (key) {
+        if (seen.has(key)) continue;
+        seen.add(key);
+      }
+      out.push(item);
+    }
+    return out;
   }
 
   load() {
@@ -34,17 +50,21 @@ class EnterpriseStoreModel {
 
   syncCollectionToMongo(collectionName, items) {
     if (mongoose.connection.readyState !== 1 || !Array.isArray(items)) return;
-    const Model = getCollectionModel(collectionName);
-    Model.deleteMany({})
-      .then(() => {
-        if (items.length > 0) {
-          const docs = items.map(({ _id, ...rest }) => rest);
-          return Model.insertMany(docs, { ordered: false });
+    const deduped = this.dedupeItems(items);
+    const prevQueue = this.mongoSyncQueues.get(collectionName) || Promise.resolve();
+    const nextQueue = prevQueue
+      .then(async () => {
+        const Model = getCollectionModel(collectionName);
+        await Model.deleteMany({});
+        if (deduped.length > 0) {
+          const docs = deduped.map(({ _id, ...rest }) => rest);
+          await Model.insertMany(docs, { ordered: false });
         }
       })
       .catch(err => {
         console.warn(`[EnterpriseStoreModel] Mongo sync error (${collectionName}):`, err.message);
       });
+    this.mongoSyncQueues.set(collectionName, nextQueue);
   }
 
   save(changedCollections = null) {
@@ -79,7 +99,7 @@ class EnterpriseStoreModel {
         const loaded = {};
         for (const key of collectionKeys) {
           const docs = await getCollectionModel(key).find({}, { _id: 0 }).lean();
-          loaded[key] = docs;
+          loaded[key] = this.dedupeItems(docs);
         }
         this.memoryDb = loaded;
         // Persist locally without re-overwriting Mongo

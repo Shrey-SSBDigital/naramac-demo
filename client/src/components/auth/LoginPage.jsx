@@ -25,7 +25,10 @@ export default function LoginPage({ onNavigate }) {
       ...r,
       optionKey: r.role
     }));
-    const farmerRoles = (farmers || []).map(f => ({
+    const uniqueFarmers = Array.from(
+      new Map((farmers || []).filter(f => f?.id).map(f => [f.id, f])).values()
+    );
+    const farmerRoles = uniqueFarmers.map(f => ({
       role: 'FARMER',
       optionKey: `FARMER:${f.id}`,
       farmerId: f.id,
