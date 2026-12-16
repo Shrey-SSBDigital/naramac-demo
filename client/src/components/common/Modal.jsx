@@ -20,11 +20,11 @@ export default function Modal({
         {/* Header */}
         <div className="px-4 sm:px-6 py-3 sm:py-4 border-b border-slate-100 flex items-center justify-between gap-2 bg-slate-50/70">
           <div className="min-w-0">
-            <h3 className="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight truncate">
+            <h3 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight truncate">
               {title}
             </h3>
             {subtitle && (
-              <p className="text-xs text-slate-500 mt-0.5 font-medium">
+              <p className="text-xs text-slate-500 mt-0.5 font-normal">
                 {subtitle}
               </p>
             )}

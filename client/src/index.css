@@ -10,8 +10,11 @@
     background-color: #f8fafc !important;
     color: #0f172a !important;
     font-family: var(--font-sans);
-    letter-spacing: 0.03em;
-    line-height: 1.6;
+    font-size: 14px;
+    letter-spacing: -0.005em;
+    line-height: 1.55;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+    text-rendering: optimizeLegibility;
     min-height: 100vh;
     overflow-x: hidden;
     -webkit-font-smoothing: antialiased;
@@ -19,17 +22,19 @@
   }
 
   h1, h2, h3, h4 {
-    letter-spacing: 0.015em;
-    line-height: 1.35;
-  }
-
-  button, input, select, textarea, th, td, label, p, span {
-    letter-spacing: inherit;
+    letter-spacing: -0.02em;
+    line-height: 1.28;
   }
 
   .font-mono {
     font-family: var(--font-mono) !important;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.01em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  table,
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
   }
 }
 
@@ -83,99 +88,324 @@ div[class*="bg-slate-900/60"],
   border-color: #e2e8f0 !important;
 }
 
-/* Typography transformation - High-contrast readable colors */
+/* Typography transformation - Executive Hierarchy & Contrast */
+.font-black {
+  font-weight: 800 !important;
+}
+
+/* Light-surface headings: lifted, bright, and crisp; subheadings stay calm & muted */
+h1:not(.text-white):not([class*="text-rose-"]):not([class*="text-amber-"]):not([class*="text-blue-"]):not([class*="text-purple-"]):not([class*="text-indigo-"]):not([class*="text-emerald-"]) {
+  color: #047857;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+  line-height: 1.22;
+}
+
+h2:not(.text-white):not([class*="text-rose-"]):not([class*="text-amber-"]):not([class*="text-blue-"]):not([class*="text-purple-"]):not([class*="text-indigo-"]):not([class*="text-emerald-"]) {
+  color: #065f46;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.28;
+}
+
+h3:not(.text-white):not([class*="text-rose-"]):not([class*="text-amber-"]):not([class*="text-blue-"]):not([class*="text-purple-"]):not([class*="text-indigo-"]):not([class*="text-emerald-"]),
+h4:not(.text-white):not([class*="text-rose-"]):not([class*="text-amber-"]):not([class*="text-blue-"]):not([class*="text-purple-"]):not([class*="text-indigo-"]):not([class*="text-emerald-"]) {
+  color: #0f172a;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.32;
+}
+
 .text-white {
   color: #ffffff !important;
 }
 
 .text-slate-100,
 .text-slate-200 {
-  color: #0f172a !important;
-}
-
-.text-slate-300 {
   color: #1e293b !important;
 }
 
+.text-slate-300 {
+  color: #334155 !important;
+}
+
 .text-slate-400 {
-  color: #475569 !important; /* High-contrast crisp slate-600 */
+  color: #64748b !important; /* Restrained neutral slate for muted labels/captions */
 }
 
 .text-slate-500 {
-  color: #334155 !important; /* High-contrast crisp slate-700 */
+  color: #64748b !important; /* Calm subheading slate so headings stand out clearly */
 }
 
 .text-slate-600 {
-  color: #1e293b !important; /* High-contrast crisp slate-800 */
+  color: #475569 !important; /* Balanced secondary body copy */
 }
 
 /* Colored accent text for light surfaces */
 .text-emerald-400 {
   color: #047857 !important;
-  font-weight: 700;
 }
 
 .text-teal-400,
 .text-teal-300 {
   color: #0f766e !important;
-  font-weight: 700;
 }
 
 .text-amber-400,
 .text-amber-300 {
   color: #b45309 !important;
-  font-weight: 700;
 }
 
 .text-blue-400,
 .text-blue-300 {
   color: #1d4ed8 !important;
-  font-weight: 700;
 }
 
 .text-purple-400,
 .text-purple-300 {
   color: #7e22ce !important;
-  font-weight: 700;
 }
 
-/* Dark Banners, Gradients, and Executive Headers - Ensure crystal-clear light text */
-.bg-gradient-to-r.from-emerald-900,
-.from-emerald-900,
-.from-teal-900,
-.from-slate-900,
-.bg-emerald-950,
-.bg-emerald-900,
-.bg-teal-900,
+/* Restore intentional dark backgrounds on dark banner containers */
 div.bg-slate-900.text-white,
-header.bg-slate-900,
-.toast-dark {
+header.bg-slate-900 {
+  background-color: #0f172a !important;
+  border-color: #1e293b !important;
+}
+
+/* Dark Banners, Gradients, and Executive Headers - Bright white headings, calm muted subheadings */
+:is(
+  .from-emerald-800,
+  .from-emerald-900,
+  .from-emerald-950,
+  .from-teal-800,
+  .from-teal-900,
+  .from-teal-950,
+  .from-slate-900,
+  .from-blue-900,
+  .from-blue-950,
+  .from-cyan-950,
+  .from-purple-950,
+  .from-stone-900,
+  .bg-emerald-950,
+  .bg-emerald-900,
+  .bg-teal-900,
+  div.bg-slate-900.text-white,
+  header.bg-slate-900,
+  .toast-dark
+) {
   color: #ffffff !important;
 }
 
-.bg-gradient-to-r.from-emerald-900 *,
-.from-emerald-900 *,
-.from-teal-900 *,
-.bg-emerald-900 *,
-div.bg-slate-900.text-white * {
-  color: inherit;
+:is(
+  .from-emerald-800,
+  .from-emerald-900,
+  .from-emerald-950,
+  .from-teal-800,
+  .from-teal-900,
+  .from-teal-950,
+  .from-slate-900,
+  .from-blue-900,
+  .from-blue-950,
+  .from-cyan-950,
+  .from-purple-950,
+  .from-stone-900,
+  .bg-emerald-950,
+  .bg-emerald-900,
+  .bg-teal-900,
+  div.bg-slate-900.text-white,
+  header.bg-slate-900,
+  .toast-dark
+) :is(h1, h2, h3, h4, .text-white) {
+  color: #ffffff !important;
 }
 
-.bg-gradient-to-r.from-emerald-900 .text-emerald-200,
-.bg-gradient-to-r.from-emerald-900 .text-emerald-300,
-.from-emerald-900 .text-emerald-200,
-.from-emerald-900 .text-emerald-300,
-.bg-emerald-900 .text-emerald-200,
-.bg-emerald-900 .text-emerald-300 {
+:is(
+  .from-emerald-800,
+  .from-emerald-900,
+  .from-emerald-950,
+  .from-teal-800,
+  .from-teal-900,
+  .from-teal-950,
+  .from-slate-900,
+  .from-blue-900,
+  .from-blue-950,
+  .from-cyan-950,
+  .from-purple-950,
+  .from-stone-900,
+  .bg-emerald-950,
+  .bg-emerald-900,
+  .bg-teal-900,
+  div.bg-slate-900.text-white,
+  header.bg-slate-900,
+  .toast-dark
+) :is(.text-slate-100, .text-slate-200, .text-slate-300) {
+  color: #cbd5e1 !important;
+}
+
+:is(
+  .from-emerald-800,
+  .from-emerald-900,
+  .from-emerald-950,
+  .from-teal-800,
+  .from-teal-900,
+  .from-teal-950,
+  .from-slate-900,
+  .from-blue-900,
+  .from-blue-950,
+  .from-cyan-950,
+  .from-purple-950,
+  .from-stone-900,
+  .bg-emerald-950,
+  .bg-emerald-900,
+  .bg-teal-900,
+  div.bg-slate-900.text-white,
+  header.bg-slate-900,
+  .toast-dark
+) .text-slate-400 {
+  color: #94a3b8 !important;
+}
+
+:is(
+  .from-emerald-800,
+  .from-emerald-900,
+  .from-emerald-950,
+  .from-teal-800,
+  .from-teal-900,
+  .from-teal-950,
+  .from-slate-900,
+  .from-blue-900,
+  .from-blue-950,
+  .from-cyan-950,
+  .from-purple-950,
+  .from-stone-900,
+  .bg-emerald-950,
+  .bg-emerald-900,
+  .bg-teal-900,
+  div.bg-slate-900.text-white,
+  header.bg-slate-900,
+  .toast-dark
+) .text-emerald-100 {
+  color: #d1fae5 !important;
+}
+
+:is(
+  .from-emerald-800,
+  .from-emerald-900,
+  .from-emerald-950,
+  .from-teal-800,
+  .from-teal-900,
+  .from-teal-950,
+  .from-slate-900,
+  .from-blue-900,
+  .from-blue-950,
+  .from-cyan-950,
+  .from-purple-950,
+  .from-stone-900,
+  .bg-emerald-950,
+  .bg-emerald-900,
+  .bg-teal-900,
+  div.bg-slate-900.text-white,
+  header.bg-slate-900,
+  .toast-dark
+) :is(.text-emerald-200, .text-emerald-300) {
   color: #a7f3d0 !important;
-  font-weight: 700;
 }
 
-.bg-gradient-to-r.from-emerald-900 .text-white,
-.from-emerald-900 .text-white,
-.bg-emerald-900 .text-white,
-div.bg-slate-900.text-white .text-white {
-  color: #ffffff !important;
+:is(
+  .from-emerald-800,
+  .from-emerald-900,
+  .from-emerald-950,
+  .from-teal-800,
+  .from-teal-900,
+  .from-teal-950,
+  .from-slate-900,
+  .from-blue-900,
+  .from-blue-950,
+  .from-cyan-950,
+  .from-purple-950,
+  .from-stone-900,
+  .bg-emerald-950,
+  .bg-emerald-900,
+  .bg-teal-900,
+  div.bg-slate-900.text-white,
+  header.bg-slate-900,
+  .toast-dark
+) .text-emerald-400 {
+  color: #34d399 !important;
+}
+
+:is(
+  .from-emerald-800,
+  .from-emerald-900,
+  .from-emerald-950,
+  .from-teal-800,
+  .from-teal-900,
+  .from-teal-950,
+  .from-slate-900,
+  .from-blue-900,
+  .from-blue-950,
+  .from-cyan-950,
+  .from-purple-950,
+  .from-stone-900,
+  .bg-emerald-950,
+  .bg-emerald-900,
+  .bg-teal-900,
+  div.bg-slate-900.text-white,
+  header.bg-slate-900,
+  .toast-dark
+) :is(.text-teal-300, .text-teal-400) {
+  color: #5eead4 !important;
+}
+
+/* Keep dark-ink buttons & nested light cards readable inside dark banners */
+:is(
+  .from-emerald-800,
+  .from-emerald-900,
+  .from-emerald-950,
+  .from-teal-800,
+  .from-teal-900,
+  .from-teal-950,
+  .from-slate-900,
+  .from-blue-900,
+  .from-blue-950,
+  .from-cyan-950,
+  .from-purple-950,
+  .from-stone-900,
+  .bg-emerald-950,
+  .bg-emerald-900,
+  .bg-teal-900,
+  div.bg-slate-900.text-white,
+  header.bg-slate-900
+) :is(.text-slate-950, .bg-amber-400, .bg-amber-500, .bg-emerald-400, .bg-emerald-500) {
+  color: #0f172a !important;
+}
+
+:is(
+  .from-slate-900,
+  .from-emerald-900,
+  .from-emerald-950,
+  div.bg-slate-900.text-white
+) :is(.bg-white, .bg-slate-50, .bg-slate-100, .bg-emerald-50) {
+  color: #0f172a !important;
+}
+
+:is(
+  .from-slate-900,
+  .from-emerald-900,
+  .from-emerald-950,
+  div.bg-slate-900.text-white
+) :is(.bg-white, .bg-slate-50, .bg-slate-100, .bg-emerald-50) .text-slate-700 {
+  color: #334155 !important;
+}
+
+:is(
+  .from-slate-900,
+  .from-emerald-900,
+  .from-emerald-950,
+  div.bg-slate-900.text-white
+) :is(.bg-white, .bg-slate-50, .bg-slate-100, .bg-emerald-50) :is(.text-slate-500, .text-slate-600) {
+  color: #475569 !important;
 }
 
 /* Buttons with dark or colored backgrounds - pure white text & icons */
@@ -312,9 +542,12 @@ aside .brand-header {
 }
 
 aside .brand-header .text-white,
-aside .brand-header span,
-aside .brand-header p {
+aside .brand-header span {
   color: #ffffff !important;
+}
+
+aside .brand-header p {
+  color: #d1fae5 !important;
 }
 
 aside .brand-header .text-emerald-400 {

@@ -240,12 +240,12 @@ export default function EnterpriseSidebar({
         />
       )}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] bg-white border-r border-slate-200 flex-col h-screen lg:sticky lg:top-0 flex-shrink-0 shadow-xl lg:shadow-xs transform transition-transform duration-200 ease-out ${
+        className={`fixed inset-y-0 left-0 z-50 w-[304px] max-w-[88vw] bg-white border-r border-slate-200 flex-col h-screen lg:sticky lg:top-0 flex-shrink-0 shadow-xl lg:shadow-xs transform transition-transform duration-200 ease-out ${
           isOpen ? 'flex translate-x-0' : 'hidden lg:flex -translate-x-full lg:translate-x-0'
         }`}
       >
       {/* Brand Header */}
-      <div className="p-3 border-b border-slate-200">
+      <div className="p-3.5 border-b border-slate-200">
         <div className="flex items-center gap-2">
           <button
             onClick={() => {
@@ -253,20 +253,20 @@ export default function EnterpriseSidebar({
               if (onClose) onClose();
               navigate({ to: '/' });
             }}
-            className="flex-1 min-w-0 text-left brand-header p-3 rounded-xl shadow-xs text-white space-y-1 transition hover:opacity-95"
+            className="flex-1 min-w-0 text-left brand-header p-3.5 rounded-xl shadow-xs text-white space-y-1 transition hover:opacity-95"
           >
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-white text-emerald-800 flex items-center justify-center font-extrabold text-lg shadow-xs flex-shrink-0">
+              <div className="w-9 h-9 rounded-lg bg-white text-emerald-800 flex items-center justify-center font-extrabold text-lg shadow-xs flex-shrink-0">
                 N
               </div>
               <div className="truncate">
                 <div className="flex items-center gap-1.5">
-                  <span className="font-extrabold text-white text-sm tracking-tight">NERAMAC</span>
-                  <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-900/60 text-emerald-200 border border-emerald-400/40">
+                  <span className="font-extrabold text-white text-base tracking-tight">NERAMAC</span>
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-900/60 text-emerald-200 border border-emerald-400/40">
                     ASCTS
                   </span>
                 </div>
-                <p className="text-[10px] text-emerald-100 font-medium truncate">
+                <p className="text-[11px] text-emerald-100 font-medium truncate">
                   Agarwood Traceability System
                 </p>
               </div>
@@ -285,19 +285,19 @@ export default function EnterpriseSidebar({
         </div>
 
         {/* Active Role Badge (Read-Only) */}
-        <div className="mt-2">
-          <div className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-between text-left">
-            <div className="truncate pr-1">
-              <div className="text-[9px] uppercase font-extrabold text-slate-400 tracking-wider">
+        <div className="mt-2.5">
+          <div className="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl flex items-center justify-between text-left">
+            <div className="truncate pr-2">
+              <div className="text-[10px] uppercase font-extrabold text-slate-400 tracking-wider">
                 Active Role
               </div>
-              <div className="text-xs font-bold text-slate-900 truncate">
+              <div className="text-[13px] font-bold text-slate-900 truncate mt-0.5">
                 {activeRole === 'FARMER' && currentUser?.farmerName
                   ? `${currentUser.farmerName} (${currentUser.farmerId})`
                   : currentRoleConfig.name}
               </div>
             </div>
-            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 flex-shrink-0">
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 flex-shrink-0">
               {currentRoleConfig.allowedModules.length} Mod
             </span>
           </div>
@@ -305,10 +305,10 @@ export default function EnterpriseSidebar({
       </div>
 
       {/* Navigation Group Items */}
-      <div className="flex-1 overflow-y-auto px-3 py-2 space-y-4">
+      <div className="flex-1 overflow-y-auto px-3.5 py-4 space-y-5">
         {displayedNavGroups.map((grp, gIdx) => (
-          <div key={gIdx} className="space-y-1">
-            <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 px-2 py-0.5">
+          <div key={gIdx} className="space-y-1.5">
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 px-3 pb-0.5">
               {grp.group}
             </div>
             {grp.items.map((item) => {
@@ -324,7 +324,7 @@ export default function EnterpriseSidebar({
                     if (onClose) onClose();
                     navigate({ to: item.path });
                   }}
-                  className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-between transition group ${
+                  className={`w-full text-left px-3 py-2.5 rounded-xl text-[13px] leading-snug font-semibold flex items-center justify-between gap-2 transition group ${
                     isActive
                       ? 'bg-emerald-600 text-white shadow-xs font-bold'
                       : item.highlight
@@ -332,13 +332,13 @@ export default function EnterpriseSidebar({
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                   }`}
                 >
-                  <div className="flex items-center gap-2.5 truncate">
-                    <Icon className={`w-4 h-4 flex-shrink-0 ${isActive ? 'text-white' : 'text-slate-400 group-hover:text-slate-700'}`} />
+                  <div className="flex items-center gap-3 min-w-0">
+                    <Icon className={`w-[18px] h-[18px] flex-shrink-0 ${isActive ? 'text-white' : 'text-slate-400 group-hover:text-slate-700'}`} />
                     <span className="truncate">{item.name}</span>
                   </div>
                   {item.badge !== null && item.badge !== undefined && (
                     <span
-                      className={`text-[10px] font-bold px-1.5 py-0.2 rounded-full ${
+                      className={`text-[11px] font-bold px-2 py-0.5 rounded-full flex-shrink-0 ${
                         isActive
                           ? 'bg-emerald-800 text-white'
                           : item.highlight
@@ -357,8 +357,8 @@ export default function EnterpriseSidebar({
 
         {/* Guided Flow Demonstrator */}
         {isModuleAllowedForRole(activeRole, 'FLOW') && (
-          <div className="pt-2 border-t border-slate-200 space-y-1.5">
-            <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 px-2">
+          <div className="pt-3 border-t border-slate-200 space-y-2">
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 px-3">
               Step-by-Step Flow
             </div>
             <button
@@ -366,29 +366,29 @@ export default function EnterpriseSidebar({
                 if (onOpenLegacyFlow) onOpenLegacyFlow();
                 navigate({ to: '/flow' });
               }}
-              className="w-full text-left px-2.5 py-2 rounded-lg text-xs font-bold flex items-center justify-between text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 transition"
+              className="w-full text-left px-3 py-2.5 rounded-xl text-[13px] font-bold flex items-center justify-between text-teal-800 bg-teal-50 hover:bg-teal-100 border border-teal-200 transition"
             >
-              <div className="flex items-center gap-2">
-                <GitFork className="w-4 h-4 text-teal-700" />
+              <div className="flex items-center gap-2.5">
+                <GitFork className="w-[18px] h-[18px] text-teal-700" />
                 <span>Guided Workflow Tour</span>
               </div>
-              <ChevronRight className="w-3.5 h-3.5 text-teal-600" />
+              <ChevronRight className="w-4 h-4 text-teal-600" />
             </button>
           </div>
         )}
       </div>
 
       {/* Footer Info & Sign Out */}
-      <div className="p-3 border-t border-slate-200 bg-slate-50 space-y-2">
+      <div className="p-3.5 border-t border-slate-200 bg-slate-50 space-y-2">
         <button
           type="button"
           onClick={() => {
             logout();
             navigate({ to: '/' });
           }}
-          className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition shadow-2xs"
+          className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 text-[13px] font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl transition shadow-2xs"
         >
-          <LogOut className="w-3.5 h-3.5 text-rose-600" />
+          <LogOut className="w-4 h-4 text-rose-600" />
           <span>Sign Out</span>
         </button>
       </div>

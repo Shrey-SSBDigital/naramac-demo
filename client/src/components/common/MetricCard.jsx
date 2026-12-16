@@ -43,10 +43,10 @@ export default function MetricCard({
     <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-xs hover:shadow-md transition-shadow relative overflow-hidden flex flex-col justify-between">
       <div className="flex items-start justify-between">
         <div>
-          <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
             {title}
           </span>
-          <div className="text-2xl font-black text-slate-900 mt-1 tracking-tight">
+          <div className="text-2xl font-extrabold text-slate-900 mt-1 tracking-tight tabular-nums">
             {value}
           </div>
         </div>
@@ -59,7 +59,7 @@ export default function MetricCard({
 
       <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs">
         {subvalue && (
-          <span className="text-slate-500 font-medium truncate">
+          <span className="text-slate-500 font-normal truncate">
             {subvalue}
           </span>
         )}
