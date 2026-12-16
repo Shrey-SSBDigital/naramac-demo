@@ -1,0 +1,16 @@
+{
+  "watch": [
+    "index.js",
+    "config",
+    "controllers",
+    "models",
+    "routes",
+    "data/enterpriseSeedData.js"
+  ],
+  "ignore": [
+    "data/enterpriseDb.json",
+    "uploads/*",
+    "node_modules/*"
+  ],
+  "ext": "js,mjs,cjs"
+}

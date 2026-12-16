@@ -27,6 +27,7 @@ import {
 } from '../data/mockEnterpriseData';
 
 export const STORAGE_KEY = 'NERAMAC_ASCTS_DATA_V8';
+export const CLEARED_FLAG_KEY = 'NERAMAC_DB_CLEARED';
 
 const PERSISTED_COLLECTIONS = [
   'farmers',
@@ -74,12 +75,25 @@ function getInitialCollections() {
   };
 }
 
+function getEmptyCollections() {
+  const empty = {};
+  for (const key of PERSISTED_COLLECTIONS) {
+    empty[key] = [];
+  }
+  return empty;
+}
+
 function hydrateCollectionsFromStorage() {
-  const base = getInitialCollections();
+  let isCleared = false;
+  try {
+    isCleared = localStorage.getItem(CLEARED_FLAG_KEY) === 'true';
+  } catch (e) {}
+
+  const base = isCleared ? getEmptyCollections() : getInitialCollections();
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (!saved) {
-      persistCollections(base);
+      persistCollections(base, isCleared ? [] : PERSISTED_COLLECTIONS);
       return base;
     }
     const parsed = JSON.parse(saved);
@@ -181,6 +195,11 @@ function persistCollections(nextState, changedKeys = PERSISTED_COLLECTIONS) {
       }
     }
     if (Object.keys(syncPatch).length > 0) {
+      if (Array.isArray(syncPatch.farmers) && syncPatch.farmers.length > 0) {
+        try {
+          localStorage.removeItem(CLEARED_FLAG_KEY);
+        } catch (e) {}
+      }
       enterpriseApi.syncStore(syncPatch);
     }
   }
@@ -308,26 +327,49 @@ const storeApi = {
     return storeApi.setState(partialUpdate, true);
   },
 
-  // RESET
-  resetStore: () => {
+  // CLEAR ALL OPERATIONAL DATA
+  clearStore: async () => {
+    const empty = getEmptyCollections();
+    try {
+      localStorage.setItem(CLEARED_FLAG_KEY, 'true');
+    } catch (e) {}
+    persistCollections(empty, []);
+    storeApi.setState(empty, false);
+    const res = await enterpriseApi.clearStore();
+    if (res?.success && res.data) {
+      storeApi.setState(res.data, false);
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(res.data));
+      } catch (e) {}
+      return { ok: true, remote: true };
+    }
+    return { ok: false, remote: false };
+  },
+
+  // RESET / FILL DEMO DATA
+  resetStore: async () => {
     const initial = getInitialCollections();
+    try {
+      localStorage.removeItem(CLEARED_FLAG_KEY);
+    } catch (e) {}
     persistCollections(initial, []);
-    enterpriseApi.resetStore().then((res) => {
-      if (res?.success && res.data) {
-        storeApi.setState(res.data, false);
-        try {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(res.data));
-        } catch (e) {}
-      }
-    });
-    return storeApi.setState(initial, false);
+    storeApi.setState(initial, false);
+    const res = await enterpriseApi.resetStore();
+    if (res?.success && res.data) {
+      storeApi.setState(res.data, false);
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(res.data));
+      } catch (e) {}
+      return { ok: true, remote: true };
+    }
+    return { ok: false, remote: false };
   }
 };
 
 // Cross-tab persistence sync & initial backend hydration
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (e) => {
-    if (e.key === STORAGE_KEY && e.newValue) {
+    if ((e.key === STORAGE_KEY || e.key === CLEARED_FLAG_KEY) && e.newValue !== undefined) {
       storeApi.setState(hydrateCollectionsFromStorage(), false);
     }
   });
@@ -335,12 +377,27 @@ if (typeof window !== 'undefined') {
   // Hydrate from backend database on startup (backend holds seeded static & persisted data)
   enterpriseApi.getStore().then((res) => {
     if (res?.success && res.data) {
+      const serverCleared = Boolean(res.isCleared || res.data._isCleared);
       const hasServerData = Array.isArray(res.data.farmers) && res.data.farmers.length > 0;
-      if (hasServerData) {
-        storeApi.setState(res.data, false);
+      let localCleared = false;
+      try {
+        localCleared = localStorage.getItem(CLEARED_FLAG_KEY) === 'true';
+      } catch (e) {}
+
+      if (serverCleared && !hasServerData) {
         try {
+          localStorage.setItem(CLEARED_FLAG_KEY, 'true');
           localStorage.setItem(STORAGE_KEY, JSON.stringify(res.data));
         } catch (e) {}
+        storeApi.setState(res.data, false);
+      } else if (hasServerData) {
+        try {
+          localStorage.removeItem(CLEARED_FLAG_KEY);
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(res.data));
+        } catch (e) {}
+        storeApi.setState(res.data, false);
+      } else if (localCleared) {
+        enterpriseApi.clearStore();
       } else {
         const seedPayload = {};
         for (const k of PERSISTED_COLLECTIONS) seedPayload[k] = state[k];

@@ -1,28 +1,36 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useEnterprise } from '../../context/EnterpriseContext';
 import { USER_ROLES } from '../../data/mockEnterpriseData';
-import { getDefaultRouteForRole } from '../../utils/rbacConfig';
-import { Search, ShieldCheck, Bell, ChevronDown, Check, Sparkles, Building2, LogOut, Menu } from 'lucide-react';
+import { ChevronDown, Sparkles, Building2, LogOut, Menu, Database, Trash2 } from 'lucide-react';
 import FacilityRegistryModal from '../common/FacilityRegistryModal';
 
-export default function EnterpriseNavbar({ activeModule, onSelectModule, onOpenTraceSearch, onToggleSidebar }) {
+export default function EnterpriseNavbar({ activeModule, onSelectModule, onToggleSidebar }) {
   const {
     activeRole,
-    logout
+    logout,
+    resetToInitialData,
+    clearAllData,
+    farmers,
+    harvestBatches,
+    finishedProducts
   } = useEnterprise();
   const navigate = useNavigate();
   const [showFacilitiesModal, setShowFacilitiesModal] = useState(false);
+  const [dbMenuOpen, setDbMenuOpen] = useState(false);
+  const dbMenuRef = useRef(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (dbMenuRef.current && !dbMenuRef.current.contains(e.target)) {
+        setDbMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   const currentRole = USER_ROLES.find(r => r.id === activeRole) || USER_ROLES[1];
-
-  const handleSearchSubmit = (e) => {
-    e.preventDefault();
-    if (!navSearch.trim()) return;
-    if (onOpenTraceSearch) onOpenTraceSearch(navSearch.trim());
-    navigate({ to: '/traceability' });
-    setShowSearchSuggestions(false);
-  };
 
   return (
     <header className="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
@@ -95,6 +103,69 @@ export default function EnterpriseNavbar({ activeModule, onSelectModule, onOpenT
             <Building2 className="w-3.5 h-3.5 text-teal-700" />
             <span>Facilities</span>
           </button>
+
+          {/* Database Controls Dropdown (NERAMAC_ADMIN only) */}
+          {activeRole === 'NERAMAC_ADMIN' && (
+            <div className="relative" ref={dbMenuRef}>
+              <button
+                type="button"
+                onClick={() => setDbMenuOpen(prev => !prev)}
+                title="Manage NERAMAC Database & Demo Data"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition border border-slate-200 shadow-2xs"
+              >
+                <Database className="w-3.5 h-3.5 text-emerald-700" />
+                <span className="hidden sm:inline">DB Data</span>
+                <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
+              </button>
+
+              {dbMenuOpen && (
+                <div className="absolute right-0 top-full mt-1.5 w-64 bg-white border border-slate-200 rounded-2xl shadow-xl z-50 p-2 space-y-1.5">
+                  <div className="px-2.5 py-1.5 bg-slate-50 rounded-xl border border-slate-100">
+                    <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-500">
+                      NERAMAC Database Records
+                    </div>
+                    <div className="text-[11px] font-mono font-bold text-slate-800 mt-0.5">
+                      {farmers.length} Farmers • {harvestBatches.length} Batches • {finishedProducts.length} Packs
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDbMenuOpen(false);
+                      if (window.confirm('Load the complete sample demo dataset into the NERAMAC database? Current records will be replaced.')) {
+                        resetToInitialData();
+                      }
+                    }}
+                    className="w-full text-left px-2.5 py-2 rounded-xl hover:bg-emerald-50 text-emerald-900 transition flex items-start gap-2"
+                  >
+                    <Sparkles className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                    <div>
+                      <div className="text-xs font-extrabold">Fill Demo Data</div>
+                      <div className="text-[10px] text-slate-500">Populate sample farmers, trees, batches &amp; QR packs</div>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDbMenuOpen(false);
+                      if (window.confirm('Remove ALL operational records from the NERAMAC database? Only the NERAMAC database is affected.')) {
+                        clearAllData();
+                      }
+                    }}
+                    className="w-full text-left px-2.5 py-2 rounded-xl hover:bg-rose-50 text-rose-800 transition flex items-start gap-2"
+                  >
+                    <Trash2 className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                    <div>
+                      <div className="text-xs font-extrabold">Clear All DB Data</div>
+                      <div className="text-[10px] text-rose-600/90">Empty all NERAMAC records to start with a blank DB</div>
+                    </div>
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Signed-in Role Indicator (Read-Only) */}
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800 shadow-xs">

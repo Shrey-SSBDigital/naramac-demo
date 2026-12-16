@@ -152,10 +152,32 @@ export function EnterpriseProvider({ children }) {
     addToast(`Switched perspective to: ${USER_ROLES.find(r => r.id === roleId)?.name || roleId}`, 'info');
   };
 
-  // Reset to original seed data via useStore
-  const resetToInitialData = () => {
-    store.resetStore();
-    addToast('Portal data restored to initial baseline', 'info');
+  // Reset / fill demo dataset via useStore (NERAMAC_ADMIN only)
+  const resetToInitialData = async () => {
+    if (activeRole !== 'NERAMAC_ADMIN') {
+      addToast('Permission denied: only NERAMAC Administrator can reload demo data', 'error');
+      return;
+    }
+    const res = await store.resetStore();
+    if (res?.remote) {
+      addToast('Demo dataset loaded into NERAMAC MongoDB & local database', 'success');
+    } else {
+      addToast('Demo dataset loaded locally (backend server offline or unauthorized)', 'warning');
+    }
+  };
+
+  // Remove all operational records from NERAMAC DB & local storage (NERAMAC_ADMIN only)
+  const clearAllData = async () => {
+    if (activeRole !== 'NERAMAC_ADMIN') {
+      addToast('Permission denied: only NERAMAC Administrator can clear database records', 'error');
+      return;
+    }
+    const res = await store.clearStore();
+    if (res?.remote) {
+      addToast('All records removed from NERAMAC MongoDB & local database', 'warning');
+    } else {
+      addToast('Local browser cache cleared, but NERAMAC backend/MongoDB update failed or lacked permission', 'error');
+    }
   };
 
   // Re-arm unharvested trees for a grower so the demo can be re-run indefinitely
@@ -2315,6 +2337,7 @@ export function EnterpriseProvider({ children }) {
         toasts,
         addToast,
         resetToInitialData,
+        clearAllData,
         rearmFarmerTrees,
 
         // Data entities

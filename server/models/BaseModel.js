@@ -2,8 +2,31 @@ const fs = require('fs');
 const path = require('path');
 const mongoose = require('mongoose');
 const { getCollectionModel } = require('./MongoModels');
+const { isAllowedNeramacDbName } = require('../config/db');
 
 const DB_FILE = path.join(__dirname, '../data/enterpriseDb.json');
+const OPERATIONAL_COLLECTIONS = [
+  'farmers',
+  'farmerApplications',
+  'plantations',
+  'pologens',
+  'trees',
+  'inoculations',
+  'harvests',
+  'harvestBatches',
+  'permits',
+  'movements',
+  'aggregations',
+  'distillations',
+  'labTests',
+  'finishedProducts',
+  'exportBatches',
+  'shipmentLots',
+  'domesticSales',
+  'inventory',
+  'auditLogs',
+  'mediaFiles'
+];
 
 /**
  * Schema validator & persistence engine backed by MongoDB (individual collections)
@@ -48,8 +71,22 @@ class EnterpriseStoreModel {
     return this.memoryDb;
   }
 
-  syncCollectionToMongo(collectionName, items) {
+  assertNeramacDatabaseScope() {
+    if (mongoose.connection.readyState !== 1) return true;
+    const dbName = mongoose.connection.name;
+    if (!isAllowedNeramacDbName(dbName)) {
+      const err = new Error(
+        `Permission denied: database "${dbName || 'unknown'}" is outside the authorized NERAMAC database scope.`
+      );
+      err.status = 403;
+      throw err;
+    }
+    return true;
+  }
+
+  async syncCollectionToMongoNow(collectionName, items) {
     if (mongoose.connection.readyState !== 1 || !Array.isArray(items)) return;
+    this.assertNeramacDatabaseScope();
     const deduped = this.dedupeItems(items);
     const prevQueue = this.mongoSyncQueues.get(collectionName) || Promise.resolve();
     const nextQueue = prevQueue
@@ -65,6 +102,11 @@ class EnterpriseStoreModel {
         console.warn(`[EnterpriseStoreModel] Mongo sync error (${collectionName}):`, err.message);
       });
     this.mongoSyncQueues.set(collectionName, nextQueue);
+    return nextQueue;
+  }
+
+  syncCollectionToMongo(collectionName, items) {
+    this.syncCollectionToMongoNow(collectionName, items);
   }
 
   save(changedCollections = null) {
@@ -88,25 +130,53 @@ class EnterpriseStoreModel {
     }
   }
 
+  async syncMetaFlagToMongo(isCleared) {
+    if (mongoose.connection.readyState !== 1) return;
+    this.assertNeramacDatabaseScope();
+    try {
+      const MetaModel = getCollectionModel('app_meta');
+      await MetaModel.findOneAndUpdate(
+        { key: 'db_state' },
+        { key: 'db_state', isCleared: Boolean(isCleared), updatedAt: new Date().toISOString() },
+        { upsert: true, new: true }
+      );
+    } catch (err) {
+      console.warn('[EnterpriseStoreModel] Mongo meta sync error:', err.message);
+    }
+  }
+
   async syncWithMongoOnStartup() {
     if (mongoose.connection.readyState !== 1) return;
     try {
       const seed = this.load();
-      const collectionKeys = Object.keys(seed);
+      const collectionKeys = Object.keys(seed).filter(k => !k.startsWith('_'));
       const farmersCount = await getCollectionModel('farmers').countDocuments();
+      const metaDoc = await getCollectionModel('app_meta').findOne({ key: 'db_state' }).lean();
+      const isIntentionallyCleared = Boolean(metaDoc?.isCleared || seed._isCleared);
 
-      if (farmersCount > 0) {
+      if (farmersCount > 0 || isIntentionallyCleared) {
         const loaded = {};
         for (const key of collectionKeys) {
           const docs = await getCollectionModel(key).find({}, { _id: 0 }).lean();
           loaded[key] = this.dedupeItems(docs);
         }
+        if (isIntentionallyCleared && farmersCount === 0) {
+          loaded._isCleared = true;
+        }
         this.memoryDb = loaded;
-        // Persist locally without re-overwriting Mongo
+        // Persist locally only if content changed, avoiding unnecessary file writes on startup
         try {
-          fs.writeFileSync(DB_FILE, JSON.stringify(this.memoryDb, null, 2), 'utf8');
+          const nextJson = JSON.stringify(this.memoryDb, null, 2);
+          const prevJson = fs.existsSync(DB_FILE) ? fs.readFileSync(DB_FILE, 'utf8') : null;
+          if (prevJson !== nextJson) {
+            fs.writeFileSync(DB_FILE, nextJson, 'utf8');
+          }
         } catch (e) {}
-        console.log('[DB] Hydrated enterprise store from individual MongoDB collections.');
+        console.log(
+          isIntentionallyCleared && farmersCount === 0
+            ? '[DB] Hydrated cleared empty database state from MongoDB.'
+            : '[DB] Hydrated enterprise store from individual MongoDB collections.'
+        );
       } else {
         for (const key of collectionKeys) {
           if (Array.isArray(seed[key]) && seed[key].length > 0) {
@@ -114,6 +184,7 @@ class EnterpriseStoreModel {
             await getCollectionModel(key).insertMany(seed[key]);
           }
         }
+        await this.syncMetaFlagToMongo(false);
         console.log('[DB] Seeded individual MongoDB collections with static enterprise data.');
       }
     } catch (err) {
@@ -180,13 +251,95 @@ class EnterpriseStoreModel {
         changed.push(key);
       }
     }
+    if (Array.isArray(db.farmers) && db.farmers.length > 0 && db._isCleared) {
+      db._isCleared = false;
+      this.syncMetaFlagToMongo(false);
+    }
     this.save(changed);
     return db;
   }
 
-  reset() {
-    this.memoryDb = this.initialDataFn();
-    this.save();
+  async refreshFromMongo() {
+    if (mongoose.connection.readyState !== 1) return this.load();
+    try {
+      // Wait for any in-flight Mongo writes from this process before reading cluster state
+      if (this.mongoSyncQueues.size > 0) {
+        await Promise.all([...this.mongoSyncQueues.values()]);
+      }
+      const seed = this.load();
+      const collectionKeys = Object.keys(seed).filter(k => !k.startsWith('_'));
+      const metaDoc = await getCollectionModel('app_meta').findOne({ key: 'db_state' }).lean();
+      const farmersCount = await getCollectionModel('farmers').countDocuments();
+      const isClusterCleared = Boolean(metaDoc?.isCleared) && farmersCount === 0;
+
+      const loaded = {};
+      for (const key of collectionKeys) {
+        const docs = await getCollectionModel(key).find({}, { _id: 0 }).lean();
+        loaded[key] = this.dedupeItems(docs);
+      }
+      loaded._isCleared = isClusterCleared;
+      this.memoryDb = loaded;
+      try {
+        const nextJson = JSON.stringify(this.memoryDb, null, 2);
+        const prevJson = fs.existsSync(DB_FILE) ? fs.readFileSync(DB_FILE, 'utf8') : null;
+        if (prevJson !== nextJson) {
+          fs.writeFileSync(DB_FILE, nextJson, 'utf8');
+        }
+      } catch (e) {}
+    } catch (err) {
+      console.warn('[DB] Mongo refresh skipped:', err.message);
+    }
+    return this.load();
+  }
+
+  async clearAll() {
+    this.assertNeramacDatabaseScope();
+    const db = this.load();
+    for (const col of OPERATIONAL_COLLECTIONS) {
+      db[col] = [];
+    }
+    db._isCleared = true;
+    this.memoryDb = db;
+
+    try {
+      const dir = path.dirname(DB_FILE);
+      if (!fs.existsSync(dir)) {
+        fs.mkdirSync(dir, { recursive: true });
+      }
+      fs.writeFileSync(DB_FILE, JSON.stringify(this.memoryDb, null, 2), 'utf8');
+    } catch (err) {
+      console.warn('[EnterpriseStoreModel] File persist skipped:', err.message);
+    }
+
+    if (mongoose.connection.readyState === 1) {
+      await Promise.all(
+        OPERATIONAL_COLLECTIONS.map(col => this.syncCollectionToMongoNow(col, []))
+      );
+      await this.syncMetaFlagToMongo(true);
+    }
+    return this.memoryDb;
+  }
+
+  async reset() {
+    this.assertNeramacDatabaseScope();
+    this.memoryDb = { ...this.initialDataFn(), _isCleared: false };
+    try {
+      const dir = path.dirname(DB_FILE);
+      if (!fs.existsSync(dir)) {
+        fs.mkdirSync(dir, { recursive: true });
+      }
+      fs.writeFileSync(DB_FILE, JSON.stringify(this.memoryDb, null, 2), 'utf8');
+    } catch (err) {
+      console.warn('[EnterpriseStoreModel] File persist skipped:', err.message);
+    }
+
+    if (mongoose.connection.readyState === 1) {
+      const arrayKeys = Object.keys(this.memoryDb).filter(k => Array.isArray(this.memoryDb[k]));
+      await Promise.all(
+        arrayKeys.map(col => this.syncCollectionToMongoNow(col, this.memoryDb[col]))
+      );
+      await this.syncMetaFlagToMongo(false);
+    }
     return this.memoryDb;
   }
 }

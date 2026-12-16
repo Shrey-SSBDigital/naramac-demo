@@ -47,10 +47,26 @@ export const enterpriseApi = {
       method: 'PUT',
       body: JSON.stringify(partialState)
     }),
-  resetStore: () =>
-    request(`${API_BASE}/reset`, {
-      method: 'POST'
-    }),
+  resetStore: () => {
+    let role = '';
+    try {
+      role = localStorage.getItem('NERAMAC_ACTIVE_ROLE') || '';
+    } catch (e) {}
+    return request(`${API_BASE}/reset`, {
+      method: 'POST',
+      headers: { 'x-user-role': role }
+    });
+  },
+  clearStore: () => {
+    let role = '';
+    try {
+      role = localStorage.getItem('NERAMAC_ACTIVE_ROLE') || '';
+    } catch (e) {}
+    return request(`${API_BASE}/clear`, {
+      method: 'POST',
+      headers: { 'x-user-role': role }
+    });
+  },
 
   // Domain CRUD
   getCollection: (collection, farmerId) => {

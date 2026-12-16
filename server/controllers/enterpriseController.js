@@ -2,25 +2,58 @@ const storeModel = require('../models/storeInstance');
 const { SCHEMAS } = require('../models/schemas');
 
 // GET /api/enterprise/store
-exports.getStoreSnapshot = (req, res) => {
-  const data = storeModel.getAllCollections();
-  res.json({ success: true, data });
+exports.getStoreSnapshot = async (req, res) => {
+  const data = await storeModel.refreshFromMongo();
+  res.json({ success: true, isCleared: Boolean(data._isCleared), data });
 };
 
 // PUT /api/enterprise/store
-exports.syncStoreState = (req, res) => {
+exports.syncStoreState = async (req, res) => {
   try {
     const updated = storeModel.patchCollections(req.body);
-    res.json({ success: true, data: updated });
+    if (storeModel.mongoSyncQueues && storeModel.mongoSyncQueues.size > 0) {
+      await Promise.all([...storeModel.mongoSyncQueues.values()]);
+    }
+    res.json({ success: true, isCleared: Boolean(updated._isCleared), data: updated });
   } catch (err) {
     res.status(400).json({ success: false, error: err.message });
   }
 };
 
-// POST /api/enterprise/reset
-exports.resetStoreState = (req, res) => {
-  const data = storeModel.reset();
-  res.json({ success: true, message: 'Enterprise database reset', data });
+function requireNeramacAdmin(req, res) {
+  const role = String(req.headers['x-user-role'] || '').trim().toUpperCase();
+  if (role !== 'NERAMAC_ADMIN') {
+    res.status(403).json({
+      success: false,
+      error: 'Permission denied: only NERAMAC_ADMIN is authorized to reset or clear the NERAMAC database.'
+    });
+    return false;
+  }
+  return true;
+}
+
+// POST /api/enterprise/reset (Fill Demo Data)
+exports.resetStoreState = async (req, res) => {
+  if (!requireNeramacAdmin(req, res)) return;
+  try {
+    storeModel.assertNeramacDatabaseScope();
+    const data = await storeModel.reset();
+    res.json({ success: true, message: 'Demo dataset loaded into NERAMAC database', isCleared: false, data });
+  } catch (err) {
+    res.status(err.status || 500).json({ success: false, error: err.message });
+  }
+};
+
+// POST /api/enterprise/clear (Clear All Operational DB Data)
+exports.clearStoreState = async (req, res) => {
+  if (!requireNeramacAdmin(req, res)) return;
+  try {
+    storeModel.assertNeramacDatabaseScope();
+    const data = await storeModel.clearAll();
+    res.json({ success: true, message: 'All NERAMAC database records cleared', isCleared: true, data });
+  } catch (err) {
+    res.status(err.status || 500).json({ success: false, error: err.message });
+  }
 };
 
 // GET /api/enterprise/stakeholders/roles

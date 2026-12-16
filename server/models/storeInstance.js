@@ -32,9 +32,9 @@ const INITIAL_COLLECTIONS = () => ({
 
 const storeModel = new EnterpriseStoreModel(INITIAL_COLLECTIONS);
 
-// If enterpriseDb.json was previously initialized empty, re-seed it from backend static data
+// If enterpriseDb.json was previously initialized empty (and not intentionally cleared), re-seed it from backend static data
 const current = storeModel.getAllCollections();
-if (!Array.isArray(current.farmers) || current.farmers.length === 0) {
+if (!current._isCleared && (!Array.isArray(current.farmers) || current.farmers.length === 0)) {
   storeModel.reset();
 }
 

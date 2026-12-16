@@ -6,6 +6,7 @@ const controller = require('../controllers/enterpriseController');
 router.get('/store', controller.getStoreSnapshot);
 router.put('/store', controller.syncStoreState);
 router.post('/reset', controller.resetStoreState);
+router.post('/clear', controller.clearStoreState);
 
 // Dynamic stakeholder roles & farmer profile/assets endpoints
 router.get('/stakeholders/roles', controller.getDynamicStakeholderRoles);
