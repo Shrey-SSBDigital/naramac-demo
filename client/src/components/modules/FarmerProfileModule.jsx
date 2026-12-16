@@ -61,9 +61,16 @@ export default function FarmerProfileModule() {
   const [isEditing, setIsEditing] = useState(false);
   const [form, setForm] = useState({});
   const [mapPologen, setMapPologen] = useState(null);
+  const [googleMapType, setGoogleMapType] = useState('hybrid');
   const [photoViewer, setPhotoViewer] = useState(null);
   const mapContainerRef = useRef(null);
   const mapInstanceRef = useRef(null);
+
+  const GOOGLE_TILE_URLS = {
+    hybrid: 'https://mt{s}.google.com/vt/lyrs=y&x={x}&y={y}&z={z}',
+    satellite: 'https://mt{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}',
+    roadmap: 'https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}'
+  };
 
   useEffect(() => {
     if (!mapPologen || !mapContainerRef.current) return;
@@ -78,16 +85,16 @@ export default function FarmerProfileModule() {
       .filter(([lat, lng]) => Number.isFinite(lat) && Number.isFinite(lng));
 
     const center = latLngs[0] || [Number(targetFarmer?.latitude) || 26.5204, Number(targetFarmer?.longitude) || 93.9782];
-    const map = L.map(mapContainerRef.current, { center, zoom: 16 });
+    const map = L.map(mapContainerRef.current, { center, zoom: 17, attributionControl: false });
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap contributors',
-      maxZoom: 19
+    L.tileLayer(GOOGLE_TILE_URLS[googleMapType] || GOOGLE_TILE_URLS.hybrid, {
+      subdomains: ['0', '1', '2', '3'],
+      maxZoom: 21
     }).addTo(map);
 
     if (latLngs.length >= 3) {
       const poly = L.polygon(latLngs, {
-        color: '#0f766e',
+        color: '#14b8a6',
         fillColor: '#14b8a6',
         fillOpacity: 0.28,
         weight: 2.5
@@ -111,7 +118,7 @@ export default function FarmerProfileModule() {
         mapInstanceRef.current = null;
       }
     };
-  }, [mapPologen, targetFarmer?.latitude, targetFarmer?.longitude]);
+  }, [mapPologen, googleMapType, targetFarmer?.latitude, targetFarmer?.longitude]);
 
   useEffect(() => {
     if (targetFarmer) {
@@ -766,8 +773,39 @@ export default function FarmerProfileModule() {
         subtitle={mapPologen ? `${mapPologen.id} • ${mapPologen.plantationName || mapPologen.plantationId} • ${mapPologen.saplingCount || 0} Saplings` : ''}
         maxWidth="max-w-3xl"
       >
-        {mapPologen && (
+        {mapPologen && (() => {
+          const firstPt = Array.isArray(mapPologen.boundaryPolygon) && mapPologen.boundaryPolygon[0];
+          const firstLat = firstPt ? Number(Array.isArray(firstPt) ? firstPt[0] : (firstPt.lat ?? firstPt.latitude)) : (Number(targetFarmer?.latitude) || 26.5204);
+          const firstLng = firstPt ? Number(Array.isArray(firstPt) ? firstPt[1] : (firstPt.lng ?? firstPt.longitude)) : (Number(targetFarmer?.longitude) || 93.9782);
+          return (
           <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                {['hybrid', 'satellite', 'roadmap'].map(type => (
+                  <button
+                    key={type}
+                    type="button"
+                    onClick={() => setGoogleMapType(type)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold capitalize border transition ${
+                      googleMapType === type
+                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                    }`}
+                  >
+                    Google {type}
+                  </button>
+                ))}
+              </div>
+              <a
+                href={`https://www.google.com/maps?q=${firstLat},${firstLng}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[11px] font-bold transition"
+              >
+                <MapPin className="w-3.5 h-3.5" />
+                <span>Open in Google Maps</span>
+              </a>
+            </div>
             <div
               ref={mapContainerRef}
               className="w-full h-80 rounded-xl border border-slate-200 overflow-hidden bg-slate-100"
@@ -793,7 +831,8 @@ export default function FarmerProfileModule() {
               </div>
             )}
           </div>
-        )}
+          );
+        })()}
       </Modal>
 
       <PhotoViewerModal
