@@ -16,7 +16,10 @@ export default function FinishedProductModule({ onOpenTraceSearch }) {
   const handleDownloadQrPng = (serialNumber) => {
     const svg = qrContainerRef.current?.querySelector('svg');
     if (!svg) return;
-    const svgData = new XMLSerializer().serializeToString(svg);
+    let svgData = new XMLSerializer().serializeToString(svg);
+    if (!svgData.includes('xmlns="http://www.w3.org/2000/svg"')) {
+      svgData = svgData.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+    }
     const svgBlob = new Blob([svgData], { type: 'image/svg+xml;charset=utf-8' });
     const url = URL.createObjectURL(svgBlob);
     const img = new Image();
@@ -56,6 +59,22 @@ export default function FinishedProductModule({ onOpenTraceSearch }) {
     volumeMl: 12.0,
     packUnit: 'ml'
   });
+
+  const openBottleModal = () => {
+    const latestReleased =
+      releasedRuns.find(d => !(d.finishedPacksGenerated > 0)) ||
+      releasedRuns[0];
+    if (latestReleased) {
+      const rType = latestReleased.processingType || 'AGARWOOD_OIL';
+      setBottleForm(prev => ({
+        ...prev,
+        distillationRunId: latestReleased.id,
+        volumeMl: rType === 'AGARWOOD_OIL' ? 12 : 500,
+        packUnit: rType === 'AGARWOOD_OIL' ? 'ml' : 'g'
+      }));
+    }
+    setIsBottleModalOpen(true);
+  };
 
   const selectedSourceRun = distillations.find(d => d.id === bottleForm.distillationRunId) || releasedRuns[0];
   const selectedRunType = selectedSourceRun?.processingType || 'AGARWOOD_OIL';
@@ -174,7 +193,7 @@ export default function FinishedProductModule({ onOpenTraceSearch }) {
 
         {activeRole !== 'NERAMAC_ADMIN' && (
           <button
-            onClick={() => setIsBottleModalOpen(true)}
+            onClick={openBottleModal}
             className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold rounded-xl shadow-xs transition"
           >
             <PackageCheck className="w-4 h-4" />
@@ -222,8 +241,8 @@ export default function FinishedProductModule({ onOpenTraceSearch }) {
                   <div ref={qrContainerRef} className="p-3 bg-white rounded-xl shadow-md border border-slate-200 ring-4 ring-emerald-500/10">
                     <QRCodeSVG
                       value={liveQrUrl}
-                      size={180}
-                      level="H"
+                      size={200}
+                      level="M"
                       includeMargin={true}
                     />
                   </div>

@@ -32,7 +32,6 @@ import {
 export default function FarmerApprovalModule({ onNavigate }) {
   const {
     activeRole,
-    setActiveRole,
     farmerApplications,
     approveFarmerApplication,
     rejectFarmerApplication,
@@ -161,19 +160,13 @@ export default function FarmerApprovalModule({ onNavigate }) {
           </p>
         </div>
 
-        {/* Role perspective indicator */}
+        {/* Role indicator */}
         <div className="flex items-center gap-2">
           {!isAuthorized ? (
-            <button
-              onClick={() => {
-                setActiveRole('NERAMAC_ADMIN');
-                addToast('Switched to NERAMAC Administrator perspective', 'info');
-              }}
-              className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-xs"
-            >
-              <ShieldCheck className="w-4 h-4" />
-              <span>Switch to NERAMAC Admin</span>
-            </button>
+            <div className="flex items-center gap-2 px-3 py-1.5 bg-amber-50 text-amber-900 border border-amber-300 rounded-xl text-xs font-bold shadow-2xs">
+              <ShieldCheck className="w-4 h-4 text-amber-700" />
+              <span>View Only ({activeRole}) — Sanctioning restricted to NERAMAC Admin / Forest Dept</span>
+            </div>
           ) : (
             <div className="flex items-center gap-2 px-3 py-1.5 bg-emerald-50 text-emerald-950 border border-emerald-300 rounded-xl text-xs font-bold shadow-2xs">
               <ShieldCheck className="w-4 h-4 text-emerald-700" />
@@ -446,6 +439,15 @@ export default function FarmerApprovalModule({ onNavigate }) {
                 <span className="text-[10px] font-bold uppercase text-slate-400 block">Applicant Grower</span>
                 <h3 className="text-sm font-black text-slate-900">{selectedAppForDetails.farmerName}</h3>
                 <span className="text-xs text-slate-500 font-medium">S/o {selectedAppForDetails.fatherName}</span>
+                <div className="flex flex-wrap items-center gap-3 mt-1.5 text-[10px] font-mono text-slate-600">
+                  <span>Registered / Submitted: <strong>{selectedAppForDetails.registrationDate || selectedAppForDetails.submissionDate || '—'}</strong></span>
+                  {selectedAppForDetails.inspectionReport?.inspectionDate && (
+                    <span>Inspected: <strong>{selectedAppForDetails.inspectionReport.inspectionDate}</strong></span>
+                  )}
+                  {selectedAppForDetails.approvalDetails?.approvalDate && (
+                    <span className="text-emerald-800">Sanctioned: <strong>{selectedAppForDetails.approvalDetails.approvalDate}</strong></span>
+                  )}
+                </div>
               </div>
               <div className="text-right">
                 {selectedAppForDetails.status === 'APPROVED' ? (

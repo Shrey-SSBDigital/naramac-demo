@@ -50,6 +50,7 @@ export default function FarmerRegistrationModule({ onNavigate }) {
     saplingsCount: '',
     matureTreesCount: '',
     plantationName: '',
+    registrationDate: new Date().toISOString().split('T')[0],
     declarationAccepted: false
   });
 
@@ -128,6 +129,7 @@ export default function FarmerRegistrationModule({ onNavigate }) {
       saplingsCount: '240',
       matureTreesCount: '120',
       plantationName: 'Mohuramukh Agarwood Estate',
+      registrationDate: new Date().toISOString().split('T')[0],
       declarationAccepted: true
     });
     addToast('Pre-filled fresh applicant data with GPS coordinates (Deepak Borah)', 'info');
@@ -215,7 +217,7 @@ export default function FarmerRegistrationModule({ onNavigate }) {
                   Application Submitted Successfully: {submittedApp.id}
                 </h3>
                 <p className="text-xs text-emerald-800 mt-0.5 leading-relaxed">
-                  Grower application for <span className="font-bold">{submittedApp.farmerName}</span> has been logged in the State ASCTS registry with status <span className="bg-amber-100 text-amber-900 px-1.5 py-0.5 rounded font-mono font-bold text-[10px]">SUBMITTED_PENDING_INSPECTION</span>.
+                  Grower application for <span className="font-bold">{submittedApp.farmerName}</span> (Submitted: <span className="font-mono font-bold">{submittedApp.submissionDate || submittedApp.registrationDate}</span>) has been logged in the State ASCTS registry with status <span className="bg-amber-100 text-amber-900 px-1.5 py-0.5 rounded font-mono font-bold text-[10px]">SUBMITTED_PENDING_INSPECTION</span>.
                 </p>
               </div>
             </div>
@@ -333,7 +335,20 @@ export default function FarmerRegistrationModule({ onNavigate }) {
               />
             </div>
 
-            <div className="sm:col-span-2">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Registration Date *
+              </label>
+              <input
+                type="date"
+                required
+                value={formData.registrationDate}
+                onChange={e => setFormData({ ...formData, registrationDate: e.target.value })}
+                className="w-full text-xs px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 font-mono"
+              />
+            </div>
+
+            <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
                 Residential Village / Landmark Address
               </label>

@@ -220,6 +220,11 @@ export default function FarmerHarvestHistoryModule() {
                     {selectedFarmer.dagNumber}
                   </span>
                 )}
+                {selectedFarmer.registrationDate && (
+                  <span className="font-mono text-[11px] bg-emerald-50 px-2 py-0.5 rounded text-emerald-800 border border-emerald-200">
+                    Registered: {selectedFarmer.registrationDate}
+                  </span>
+                )}
               </div>
             </div>
 
@@ -318,6 +323,11 @@ export default function FarmerHarvestHistoryModule() {
                             <div className="font-mono font-bold text-blue-900">
                               Order: {h?.dfoSanctionNumber || b?.fellingOrderNumber || permit?.permitNumber}
                             </div>
+                            {(h?.dfoSanctionDate || permit?.issueDate) && (
+                              <div className="text-[11px] font-mono text-slate-500">
+                                Sanctioned: {h?.dfoSanctionDate || permit?.issueDate}
+                              </div>
+                            )}
                             {h?.harvestAuthorisationId && (
                               <div className="text-slate-600 font-mono text-[11px]">Auth ID: {h.harvestAuthorisationId}</div>
                             )}
@@ -338,7 +348,9 @@ export default function FarmerHarvestHistoryModule() {
                         </div>
                         {b ? (
                           <>
-                            <div className="font-mono font-bold text-emerald-900">{b.id} ({b.harvestDate || b.fellingDate || 'Completed'})</div>
+                            <div className="font-mono font-bold text-emerald-900">
+                              {b.id} ({b.harvestDate || b.fellingDate || h?.fellingDate || (b.harvestTimestamp ? b.harvestTimestamp.split('T')[0] : 'Completed')})
+                            </div>
                             <div className="text-slate-700">
                               Cleaned Heartwood: <strong>{b.netWeightKg || 0} kg</strong>
                             </div>
@@ -365,6 +377,10 @@ export default function FarmerHarvestHistoryModule() {
                                   {m.dispatchWeightKg}kg → {m.receivedWeightKg !== null && m.receivedWeightKg !== undefined ? `${m.receivedWeightKg}kg` : 'In Transit'}
                                   {m.grnNumber ? ` • GRN: ${m.grnNumber}` : ''}
                                 </div>
+                                <div className="text-[10px] font-mono text-slate-500">
+                                  {m.dispatchTimestamp ? `Dispatched: ${m.dispatchTimestamp.split('T')[0]}` : ''}
+                                  {m.receiptTimestamp ? ` • Received: ${m.receiptTimestamp.split('T')[0]}` : ''}
+                                </div>
                               </div>
                             ))}
                           </div>
@@ -382,6 +398,9 @@ export default function FarmerHarvestHistoryModule() {
                         {lot ? (
                           <div className="text-[11px]">
                             <span className="font-mono font-bold text-slate-800">Lot: {lot.id}</span> ({lot.totalWeightKg} kg)
+                            {lot.aggregationDate && (
+                              <span className="text-[10px] font-mono text-slate-500 ml-1">• {lot.aggregationDate}</span>
+                            )}
                           </div>
                         ) : (
                           <div className="text-slate-400 text-[11px]">Not merged into a depot lot yet</div>
@@ -394,8 +413,13 @@ export default function FarmerHarvestHistoryModule() {
                                 <span>{run.id}</span>
                               </div>
                               <div className="text-slate-600">
-                                Oil: {run.outputPureOudOilMl || 0}ml • Chips: {run.outputAgarwoodChipsKg || 0}kg • Raw: {run.outputRawWoodKg || 0}kg
+                                Oil: {run.outputPureOudOilMl || 0}ml • Chips: {run.outputChipsKg || run.outputAgarwoodChipsKg || 0}kg • Raw: {run.outputRawWoodKg || 0}kg
                               </div>
+                              {(run.chargeDate || run.completionDate) && (
+                                <div className="text-[10px] font-mono text-slate-500">
+                                  {run.chargeDate || '—'}{run.completionDate ? ` → ${run.completionDate}` : ''}
+                                </div>
+                              )}
                             </div>
                           ))
                         ) : (
@@ -413,7 +437,8 @@ export default function FarmerHarvestHistoryModule() {
                           <div className="space-y-1 max-h-24 overflow-y-auto pr-1">
                             {logs.slice(0, 5).map(l => (
                               <div key={l.id} className="text-[10px] text-slate-600">
-                                <span className="font-mono font-bold text-slate-800">{l.action}</span>: {l.details}
+                                <span className="font-mono font-bold text-slate-800">{l.action}</span>
+                                {l.timestamp ? <span className="font-mono text-slate-400"> ({l.timestamp.split('T')[0]})</span> : null}: {l.details}
                               </div>
                             ))}
                           </div>

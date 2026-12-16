@@ -65,17 +65,32 @@ export default function ProcessingModule() {
   };
 
   const openLogModal = () => {
-    const defaultLot = aggregations.find(a => a.id === form.sourceBatchId) || aggregations[0];
-    const defaultBatch = !defaultLot ? (harvestBatches || []).find(b => b.id === form.sourceBatchId || (b.status !== 'SPLIT_INTO_SUBBATCHES' && !b.parentOfAggregation)) : null;
-    if (defaultLot) {
+    const processedIds = new Set((distillations || []).map(d => d.sourceBatchId));
+    const unprocessedLot = aggregations.find(a => !processedIds.has(a.id));
+    const unprocessedBatch = (harvestBatches || []).find(
+      b => b.status !== 'SPLIT_INTO_SUBBATCHES' && !b.parentOfAggregation && !processedIds.has(b.id)
+    );
+    const defaultLot = unprocessedLot || aggregations.find(a => a.id === form.sourceBatchId) || aggregations[0];
+    const defaultBatch = unprocessedBatch || (!defaultLot ? (harvestBatches || []).find(b => b.id === form.sourceBatchId || (b.status !== 'SPLIT_INTO_SUBBATCHES' && !b.parentOfAggregation)) : null);
+
+    if (unprocessedBatch && !unprocessedLot) {
       setForm(prev => ({
         ...prev,
+        sourceBatchType: 'HARVEST_BATCH',
+        sourceBatchId: unprocessedBatch.id,
+        inputWoodKg: unprocessedBatch.cpcVerifiedWeightKg ?? unprocessedBatch.netWeightKg ?? prev.inputWoodKg
+      }));
+    } else if (defaultLot) {
+      setForm(prev => ({
+        ...prev,
+        sourceBatchType: 'AGGREGATION_BATCH',
         sourceBatchId: defaultLot.id,
         inputWoodKg: defaultLot.cpcVerifiedWeightKg ?? defaultLot.totalWeightKg ?? prev.inputWoodKg
       }));
     } else if (defaultBatch) {
       setForm(prev => ({
         ...prev,
+        sourceBatchType: 'HARVEST_BATCH',
         sourceBatchId: defaultBatch.id,
         inputWoodKg: defaultBatch.cpcVerifiedWeightKg ?? defaultBatch.netWeightKg ?? prev.inputWoodKg
       }));

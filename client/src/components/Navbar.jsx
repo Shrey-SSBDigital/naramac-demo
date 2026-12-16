@@ -26,7 +26,7 @@ export default function Navbar({ activeRoleName }) {
         {/* Current Active Perspective Badge */}
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 px-3.5 py-1.5 rounded-xl text-xs shadow-xs">
-            <span className="text-slate-500 font-medium">Perspective:</span>
+            <span className="text-slate-500 font-medium">Active Role:</span>
             <span className="font-bold text-emerald-800 flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
               {activeRoleName || "Operational Overview"}

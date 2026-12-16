@@ -296,7 +296,7 @@ export default function PermitModule() {
           <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-xl space-y-2.5">
             <div className="flex items-center justify-between">
               <label className="block text-[11px] font-black text-emerald-950">
-                Option: Link to Target Tree or Harvest Batch (Auto-Fill & Link)
+                Link to Target Tree or Harvest Batch (Optional)
               </label>
               <div className="flex items-center gap-1">
                 <button

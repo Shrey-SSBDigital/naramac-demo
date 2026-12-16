@@ -31,8 +31,34 @@ import {
 } from 'lucide-react';
 
 export default function TraceabilityModule({ initialSearchQuery }) {
-  const { resolveTraceability, finishedProducts, harvestBatches, farmers, trees, addToast } = useEnterprise();
-  const [searchInput, setSearchInput] = useState(initialSearchQuery || 'PCK-NER-2026-001');
+  const {
+    resolveTraceability,
+    finishedProducts,
+    distillations,
+    aggregations,
+    harvestBatches,
+    harvests,
+    labTests,
+    farmers,
+    trees,
+    addToast
+  } = useEnterprise();
+  const getUrlTarget = () => {
+    if (typeof window === 'undefined') return '';
+    const params = new URLSearchParams(window.location.search);
+    return (
+      params.get('batch') ||
+      params.get('serial') ||
+      params.get('id') ||
+      params.get('code') ||
+      params.get('q') ||
+      ''
+    ).trim();
+  };
+
+  const [searchInput, setSearchInput] = useState(
+    () => getUrlTarget() || initialSearchQuery || 'PCK-NER-2026-001'
+  );
   const [traceResult, setTraceResult] = useState(null);
   const [isOfficerMode, setIsOfficerMode] = useState(false);
 
@@ -46,19 +72,15 @@ export default function TraceabilityModule({ initialSearchQuery }) {
   const animFrameRef = useRef(null);
   const fileInputRef = useRef(null);
   const [copiedLink, setCopiedLink] = useState(false);
+  const prevInitialQueryRef = useRef(initialSearchQuery);
 
-  // Check URL query parameters on mount (?batch=..., ?serial=..., ?id=..., ?q=...)
+  // Sync when parent passes a new search target (e.g. clicking Trace from Finished Products)
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      const urlTarget = params.get('batch') || params.get('serial') || params.get('id') || params.get('code') || params.get('q');
-      if (urlTarget) {
-        setSearchInput(urlTarget);
-        const res = resolveTraceability(urlTarget);
-        if (res) setTraceResult(res);
-      }
+    if (initialSearchQuery && initialSearchQuery !== prevInitialQueryRef.current) {
+      prevInitialQueryRef.current = initialSearchQuery;
+      setSearchInput(initialSearchQuery);
     }
-  }, []);
+  }, [initialSearchQuery]);
 
   // Camera QR Scanner Lifecycle
   const startCamera = async () => {
@@ -104,7 +126,7 @@ export default function TraceabilityModule({ initialSearchQuery }) {
         ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
         const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
         const code = jsQR(imageData.data, imageData.width, imageData.height, {
-          inversionAttempts: 'dontInvert'
+          inversionAttempts: 'attemptBoth'
         });
         if (code && code.data) {
           handleDetectedCode(code.data);
@@ -115,42 +137,98 @@ export default function TraceabilityModule({ initialSearchQuery }) {
     animFrameRef.current = requestAnimationFrame(tickScanner);
   };
 
-  const handleDetectedCode = (raw) => {
-    stopCamera();
-    let query = raw.trim();
+  const parseScannedPayload = (raw) => {
+    let query = (raw || '').trim();
+    try {
+      if (query.startsWith('http://') || query.startsWith('https://')) {
+        const parsed = new URL(query);
+        const paramId =
+          parsed.searchParams.get('batch') ||
+          parsed.searchParams.get('serial') ||
+          parsed.searchParams.get('id') ||
+          parsed.searchParams.get('code') ||
+          parsed.searchParams.get('q');
+        if (paramId) {
+          return decodeURIComponent(paramId).trim();
+        }
+        if (parsed.pathname.includes('/verify/')) {
+          return decodeURIComponent(parsed.pathname.split('/verify/').pop()).replace(/^\/+|\/+$/g, '').trim();
+        }
+        const parts = parsed.pathname.split('/').filter(Boolean);
+        if (parts.length) return decodeURIComponent(parts[parts.length - 1]).trim();
+      }
+    } catch (e) {
+      // Fallback to string extraction below
+    }
     if (query.includes('/verify/')) {
       query = query.split('/verify/').pop().split('?')[0].split('#')[0];
-    } else if (query.includes('batch=')) {
-      query = query.split('batch=')[1].split('&')[0];
-    } else if (query.includes('serial=')) {
-      query = query.split('serial=')[1].split('&')[0];
-    } else if (query.includes('id=')) {
-      query = query.split('id=')[1].split('&')[0];
-    } else if (query.startsWith('http')) {
-      const parts = query.split('/');
-      query = parts[parts.length - 1].split('?')[0];
+    } else if (/[?&](batch|serial|id|code|q)=/i.test(query)) {
+      const qs = query.includes('?') ? query.split('?')[1] : query;
+      const params = new URLSearchParams(qs);
+      query =
+        params.get('batch') ||
+        params.get('serial') ||
+        params.get('id') ||
+        params.get('code') ||
+        params.get('q') ||
+        query;
     }
+    return decodeURIComponent(query).trim();
+  };
+
+  const handleDetectedCode = (raw) => {
+    stopCamera();
+    const query = parseScannedPayload(raw);
     setSearchInput(query);
     const res = resolveTraceability(query);
     setTraceResult(res);
     setIsScannerOpen(false);
-    addToast?.(`QR Code Scanned: ${query}`, 'success');
+    if (res) {
+      addToast?.(`QR Code Verified: ${query}`, 'success');
+    } else {
+      addToast?.(`No traceability record matched scanned code "${query}"`, 'warning');
+    }
+  };
+
+  const decodeQrFromImage = (img) => {
+    const tryDecode = (w, h) => {
+      const canvas = canvasRef.current || document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return null;
+      // Fill solid white so transparent PNG/SVG backgrounds do not turn black in jsQR
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(img, 0, 0, w, h);
+      const imageData = ctx.getImageData(0, 0, w, h);
+      return jsQR(imageData.data, imageData.width, imageData.height, {
+        inversionAttempts: 'attemptBoth'
+      });
+    };
+
+    const direct = tryDecode(img.width, img.height);
+    if (direct && direct.data) return direct;
+
+    const maxDim = 960;
+    if (img.width > maxDim || img.height > maxDim) {
+      const scale = maxDim / Math.max(img.width, img.height);
+      const scaled = tryDecode(Math.round(img.width * scale), Math.round(img.height * scale));
+      if (scaled && scaled.data) return scaled;
+    }
+    return null;
   };
 
   const handleFileUpload = (e) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
+    setScannerError('');
     const reader = new FileReader();
     reader.onload = (event) => {
       const img = new Image();
       img.onload = () => {
-        const canvas = canvasRef.current || document.createElement('canvas');
-        canvas.width = img.width;
-        canvas.height = img.height;
-        const ctx = canvas.getContext('2d');
-        ctx.drawImage(img, 0, 0);
-        const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-        const code = jsQR(imageData.data, imageData.width, imageData.height);
+        const code = decodeQrFromImage(img);
         if (code && code.data) {
           handleDetectedCode(code.data);
         } else {
@@ -160,6 +238,15 @@ export default function TraceabilityModule({ initialSearchQuery }) {
       img.src = event.target.result;
     };
     reader.readAsDataURL(file);
+  };
+
+  // Date formatting helper for timeline nodes
+  const formatTimelineDate = (val) => {
+    if (!val) return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(val)) return val;
+    const d = new Date(val);
+    if (Number.isNaN(d.getTime())) return String(val);
+    return d.toISOString().split('T')[0];
   };
 
   // Name privacy masking helper
@@ -172,13 +259,13 @@ export default function TraceabilityModule({ initialSearchQuery }) {
     }).join(' ');
   };
 
-  // Auto-resolve on search or initial load
+  // Auto-resolve on search or store collection updates
   useEffect(() => {
     if (searchInput) {
       const res = resolveTraceability(searchInput);
       setTraceResult(res);
     }
-  }, [searchInput]);
+  }, [searchInput, finishedProducts, distillations, aggregations, harvestBatches, harvests, labTests, farmers, trees]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
@@ -247,7 +334,7 @@ export default function TraceabilityModule({ initialSearchQuery }) {
           <div>
             <h2 className="text-base font-black text-slate-900 tracking-tight flex items-center gap-2">
               <QrCode className="w-5 h-5 text-emerald-700" />
-              <span>Traceability & Dual-Perspective QR Verification Portal</span>
+              <span>Traceability &amp; QR Provenance Verification Portal</span>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-300">
                 Module 16
               </span>
@@ -313,41 +400,37 @@ export default function TraceabilityModule({ initialSearchQuery }) {
 
         {/* Quick Sample Chips */}
         <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
-          <span className="font-bold text-slate-700">Quick Test Targets:</span>
-          <button
-            type="button"
-            onClick={() => setSearchInput('PCK-NER-2026-001')}
-            className="font-mono bg-slate-100 hover:bg-emerald-100 text-slate-800 px-2 py-0.5 rounded font-bold transition"
-          >
-            PCK-NER-2026-001 (Pooled Flacon)
-          </button>
+          <span className="font-bold text-slate-700">Sample Verification IDs:</span>
+          {finishedProducts.slice(0, 3).map(fp => (
+            <button
+              key={fp.serialNumber}
+              type="button"
+              onClick={() => setSearchInput(fp.serialNumber)}
+              className="font-mono bg-slate-100 hover:bg-emerald-100 text-slate-800 px-2 py-0.5 rounded font-bold transition"
+            >
+              {fp.serialNumber}
+            </button>
+          ))}
           <button
             type="button"
             onClick={() => setSearchInput('HBT-AS-2026-001')}
             className="font-mono bg-slate-100 hover:bg-emerald-100 text-slate-800 px-2 py-0.5 rounded font-bold transition"
           >
-            HBT-AS-2026-001 (Bhaben Saikia Batch)
-          </button>
-          <button
-            type="button"
-            onClick={() => setSearchInput('HBT-AS-2026-002')}
-            className="font-mono bg-slate-100 hover:bg-emerald-100 text-slate-800 px-2 py-0.5 rounded font-bold transition"
-          >
-            HBT-AS-2026-002 (Tarun Chandra Das Batch)
+            HBT-AS-2026-001
           </button>
           <button
             type="button"
             onClick={() => setSearchInput('FRM-AS-02')}
             className="font-mono bg-slate-100 hover:bg-emerald-100 text-slate-800 px-2 py-0.5 rounded font-bold transition"
           >
-            FRM-AS-02 (Tarun Chandra Das)
+            FRM-AS-02
           </button>
           <button
             type="button"
             onClick={() => setSearchInput('TRE-AS-007')}
             className="font-mono bg-slate-100 hover:bg-emerald-100 text-slate-800 px-2 py-0.5 rounded font-bold transition"
           >
-            TRE-AS-007 (Tarun's Tree)
+            TRE-AS-007
           </button>
         </div>
       </div>
@@ -434,7 +517,7 @@ export default function TraceabilityModule({ initialSearchQuery }) {
                 onClick={() => handleDetectedCode('PCK-NER-2026-001')}
                 className="py-2 px-3 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-xl font-bold text-xs transition"
               >
-                Quick Demo
+                Load Sample QR
               </button>
             </div>
           </div>
@@ -466,7 +549,7 @@ export default function TraceabilityModule({ initialSearchQuery }) {
                     {product ? product.productName : `Trace Target: ${searchInput}`}
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Serial: <strong className="font-mono text-emerald-800">{product?.serialNumber || searchInput}</strong> • NABL COA: <strong className="font-mono text-slate-800">{labTest?.coaDocumentNumber || 'COA/NER/2026/0144'}</strong>
+                    Serial: <strong className="font-mono text-emerald-800">{product?.serialNumber || searchInput}</strong> • NABL COA: <strong className="font-mono text-slate-800">{labTest?.coaDocumentNumber || product?.labCoaNumber || 'Pending / Verified'}</strong>
                   </p>
                 </div>
               </div>
@@ -524,6 +607,7 @@ export default function TraceabilityModule({ initialSearchQuery }) {
                         <tr>
                           <th className="px-3 py-2.5">#</th>
                           <th className="px-3 py-2.5">Homestead Grower</th>
+                          <th className="px-3 py-2.5">Registered</th>
                           <th className="px-3 py-2.5">Village / Location</th>
                           <th className="px-3 py-2.5">Revenue Title (Dag / Patta)</th>
                           <th className="px-3 py-2.5 text-right">Heartwood Contributed</th>
@@ -534,9 +618,9 @@ export default function TraceabilityModule({ initialSearchQuery }) {
                         {resolvedFarmers.map((f, idx) => {
                           const batch = (traceResult?.harvestBatches || []).find(b => b.farmerId === f.id || b.farmerName === f.name);
                           const parentDetail = (aggBatch?.parentDetails || []).find(p => p.farmer === f.name || p.batchId === batch?.id);
-                          const weight = parentDetail?.weightKg || batch?.netWeightKg || (idx === 0 ? 38.5 : 36.5);
-                          const poolTotal = aggBatch?.totalWeightKg || 75.0;
-                          const sharePct = poolTotal > 0 ? ((weight / poolTotal) * 100).toFixed(1) : (resolvedFarmers.length === 1 ? '100.0' : '50.0');
+                          const weight = parentDetail?.weightKg || batch?.netWeightKg || distillation?.inputWoodKg || 0;
+                          const poolTotal = aggBatch?.totalWeightKg || (traceResult?.harvestBatches || []).reduce((sum, b) => sum + (b.netWeightKg || 0), 0) || weight;
+                          const sharePct = poolTotal > 0 && weight > 0 ? ((weight / poolTotal) * 100).toFixed(1) : (resolvedFarmers.length === 1 ? '100.0' : '—');
 
                           return (
                             <tr key={f.id || idx} className="hover:bg-emerald-50/40 transition">
@@ -547,14 +631,17 @@ export default function TraceabilityModule({ initialSearchQuery }) {
                                 </span>
                                 <span className="text-[10px] font-mono text-emerald-800 font-semibold">{f.id}</span>
                               </td>
+                              <td className="px-3 py-2.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                                {f.registrationDate || '—'}
+                              </td>
                               <td className="px-3 py-2.5 font-medium text-slate-700">
                                 {f.village || `${f.district || 'Golaghat'}, ${f.state || 'Assam'}`}
                               </td>
                               <td className="px-3 py-2.5 font-mono font-bold text-slate-800">
-                                {f.dagNumber || 'Dag 182, Patta 44'}
+                                {f.dagNumber || 'Verified Homestead Title'}
                               </td>
                               <td className="px-3 py-2.5 text-right font-mono font-black text-emerald-900">
-                                {weight} kg
+                                {weight ? `${weight} kg` : '—'}
                               </td>
                               <td className="px-3 py-2.5 text-right">
                                 <span className="font-mono font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 text-[11px]">
@@ -593,6 +680,7 @@ export default function TraceabilityModule({ initialSearchQuery }) {
                           <th className="px-3 py-2.5">Tree Tag ID</th>
                           <th className="px-3 py-2.5">Species</th>
                           <th className="px-3 py-2.5">Planted Year & Age</th>
+                          <th className="px-3 py-2.5">Tagged Date</th>
                           <th className="px-3 py-2.5">Girth (GBH)</th>
                           <th className="px-3 py-2.5">Homestead Plot</th>
                           <th className="px-3 py-2.5">Satellite Geo-Pin (Lat, Long)</th>
@@ -606,6 +694,9 @@ export default function TraceabilityModule({ initialSearchQuery }) {
                             <td className="px-3 py-2.5 italic text-slate-700">{t.species || 'Aquilaria malaccensis'}</td>
                             <td className="px-3 py-2.5 font-bold text-slate-900">
                               {t.plantingYear ? `${t.plantingYear} (${t.ageYears} yrs)` : `${t.ageYears || 11} Years Old`}
+                            </td>
+                            <td className="px-3 py-2.5 font-mono text-[11px] text-slate-600 whitespace-nowrap">
+                              {t.taggedDate || t.tagDate || '—'}
                             </td>
                             <td className="px-3 py-2.5 font-mono text-slate-700">{t.girthCm || t.gbhCm || 74} cm</td>
                             <td className="px-3 py-2.5 text-slate-600">{t.plantationName || t.plantationId || 'Homestead Parcel'}</td>
@@ -626,64 +717,127 @@ export default function TraceabilityModule({ initialSearchQuery }) {
               </div>
 
               {/* Node 3: Inoculation Record */}
-              <div className="relative">
-                <div className="absolute -left-[35px] sm:-left-[43px] top-0 w-7 h-7 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-xs ring-4 ring-white shadow-xs">
-                  3
-                </div>
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
-                    INO • Biological Inoculation Intervention
-                  </span>
-                  <div className="font-extrabold text-slate-900 text-sm">
-                    AAU Fusarium solani Bio-Inoculum (Strain AS-44)
+              {(() => {
+                const inoc = traceResult?.inoculation || traceResult?.inoculations?.[0] || traceResult?.harvestOps?.[0]?.inoculationHistory;
+                return (
+                  <div className="relative">
+                    <div className="absolute -left-[35px] sm:-left-[43px] top-0 w-7 h-7 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-xs ring-4 ring-white shadow-xs">
+                      3
+                    </div>
+                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
+                          INO • Biological Inoculation Intervention
+                        </span>
+                        <span className="text-[10px] font-mono text-slate-600 bg-white px-2 py-0.5 rounded border border-slate-200">
+                          Date: {inoc?.inoculationDate || inoc?.date || '—'}
+                        </span>
+                      </div>
+                      <div className="font-extrabold text-slate-900 text-sm">
+                        {inoc?.inoculumCompound || inoc?.compound || inoc?.method || 'AAU Fusarium solani Bio-Inoculum (Verified Induction)'}
+                      </div>
+                      <div className="text-xs text-slate-600">
+                        Supplier / Date: <strong>{inoc?.supplier || 'Assam Agricultural University (AAU) Jorhat'}</strong>
+                        {inoc?.inoculationDate || inoc?.date ? ` (${inoc.inoculationDate || inoc.date})` : ''}
+                      </div>
+                      <div className="text-[11px] text-slate-500 font-mono break-all">
+                        Verification Hash: {inoc?.photoHash || traceResult?.tree?.photoHash || 'Verified Field Induction Record'}
+                      </div>
+                    </div>
                   </div>
-                  <div className="text-xs text-slate-600">
-                    Supplier: <strong>Assam Agricultural University (AAU) Jorhat (Batch B-19)</strong>
-                  </div>
-                  <div className="text-[11px] text-slate-500 font-mono break-all">
-                    Camera Buffer Hash: sha256:b8c91a0f443b7e8d2e119934c568910fedba77218390
-                  </div>
-                </div>
-              </div>
+                );
+              })()}
 
               {/* Node 4: DFO Harvest Sanction & Felling */}
-              <div className="relative">
-                <div className="absolute -left-[35px] sm:-left-[43px] top-0 w-7 h-7 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-xs ring-4 ring-white shadow-xs">
-                  4
-                </div>
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
-                    HAU / PMT • DFO Tree Felling Sanction Order
-                  </span>
-                  <div className="font-extrabold text-slate-900 text-sm font-mono">
-                    Sanction Order: DFO/GLT/2026/HARV-184
+              {(() => {
+                const hOp = traceResult?.harvestOp || traceResult?.harvestOps?.[0];
+                const primaryBatch = traceResult?.harvestBatch || traceResult?.harvestBatches?.[0];
+                const totalBatchKg = (traceResult?.harvestBatches || []).reduce((sum, b) => sum + (b.netWeightKg || 0), 0);
+                return (
+                  <div className="relative">
+                    <div className="absolute -left-[35px] sm:-left-[43px] top-0 w-7 h-7 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-xs ring-4 ring-white shadow-xs">
+                      4
+                    </div>
+                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
+                          HAU / PMT • DFO Tree Felling Sanction Order
+                        </span>
+                        <span className="text-[10px] font-mono text-slate-600 bg-white px-2 py-0.5 rounded border border-slate-200">
+                          {[
+                            hOp?.applicationDate ? `Applied: ${hOp.applicationDate}` : null,
+                            hOp?.dfoSanctionDate ? `Sanctioned: ${hOp.dfoSanctionDate}` : null,
+                            (hOp?.fellingDate || primaryBatch?.harvestTimestamp) ? `Felled: ${hOp?.fellingDate || formatTimelineDate(primaryBatch?.harvestTimestamp)}` : null
+                          ].filter(Boolean).join(' • ') || 'Dates Recorded'}
+                        </span>
+                      </div>
+                      <div className="font-extrabold text-slate-900 text-sm font-mono">
+                        Sanction Order: {hOp?.dfoSanctionNumber || primaryBatch?.fellingOrderNumber || 'Pending / Statutory Clearance'}
+                        {hOp?.harvestAuthorisationId ? ` • Auth ID: ${hOp.harvestAuthorisationId}` : ''}
+                      </div>
+                      <div className="text-xs text-slate-600">
+                        Signatory: <strong>{hOp?.dfoOfficerName || hOp?.dfoDivision || 'Divisional Forest Officer (Assam Forest Dept.)'}</strong>
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        Harvested Cleaned Heartwood: <strong>{totalBatchKg || hOp?.cleanedHeartwoodKg || hOp?.estimatedWeightKg || '—'} kg</strong> • Batch:{' '}
+                        <strong className="font-mono text-emerald-800">
+                          {(traceResult?.harvestBatches || []).map(b => b.id).join(', ') || hOp?.batchGeneratedId || '—'}
+                        </strong>
+                      </div>
+                    </div>
                   </div>
-                  <div className="text-xs text-slate-600">
-                    Signatory: <strong>S. K. Bordoloi, IFS (DFO Golaghat Forest Division)</strong>
-                  </div>
-                  <div className="text-[11px] text-slate-500">
-                    Harvested Cleaned Heartwood: <strong>38.5 kg</strong> • Batch: <strong className="font-mono text-emerald-800">HBT-AS-2026-001</strong>
-                  </div>
-                </div>
-              </div>
+                );
+              })()}
 
               {/* Node 5: Custody Movement & Tolerance Check */}
-              <div className="relative">
-                <div className="absolute -left-[35px] sm:-left-[43px] top-0 w-7 h-7 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-xs ring-4 ring-white shadow-xs">
-                  5
-                </div>
-                <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
-                    MOV • Material Movement & Transit Pass Tolerance (≤ 1.5%)
-                  </span>
-                  <div className="font-extrabold text-slate-900 text-sm font-mono">
-                    Transit Pass: TP/FOR/GLT/2026/0892 (Carrier AS-05-C-4412)
+              {(() => {
+                const primaryMovement = traceResult?.movements?.[0];
+                const primaryBatch = traceResult?.harvestBatch || traceResult?.harvestBatches?.[0];
+                return (
+                  <div className="relative">
+                    <div className="absolute -left-[35px] sm:-left-[43px] top-0 w-7 h-7 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-xs ring-4 ring-white shadow-xs">
+                      5
+                    </div>
+                    <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
+                          MOV • Material Movement &amp; Transit Pass Tolerance (≤ 1.5%)
+                        </span>
+                        {primaryMovement && (
+                          <span className="text-[10px] font-mono text-slate-600 bg-white px-2 py-0.5 rounded border border-slate-200">
+                            Dispatched: {formatTimelineDate(primaryMovement.dispatchTimestamp) || '—'}
+                            {primaryMovement.receiptTimestamp ? ` • Received: ${formatTimelineDate(primaryMovement.receiptTimestamp)}` : ''}
+                          </span>
+                        )}
+                      </div>
+                      <div className="font-extrabold text-slate-900 text-sm font-mono">
+                        Transit Pass: {primaryMovement?.transitPassNumber || primaryBatch?.transitPassNumber || 'e-TP Verified'}
+                        {primaryMovement?.vehicleNumber ? ` (Carrier ${primaryMovement.vehicleNumber})` : ''}
+                      </div>
+                      <div className="text-xs text-slate-600">
+                        {primaryMovement ? (
+                          <>
+                            Dispatch: <strong>{primaryMovement.dispatchWeightKg} kg</strong> → Receipt:{' '}
+                            <strong>{primaryMovement.receivedWeightKg ?? primaryMovement.dispatchWeightKg} kg</strong>
+                            {primaryMovement.variancePercent !== null && primaryMovement.variancePercent !== undefined && (
+                              <>
+                                {' '}(Variance:{' '}
+                                <strong className={primaryMovement.toleranceStatus === 'TOLERANCE_EXCEEDED' ? 'text-rose-700' : 'text-emerald-700'}>
+                                  {primaryMovement.variancePercent}% {primaryMovement.toleranceStatus || 'PASS'}
+                                </strong>)
+                              </>
+                            )}
+                          </>
+                        ) : (
+                          <span>
+                            Source Batch Weight: <strong>{primaryBatch?.netWeightKg ?? distillation?.inputWoodKg ?? '—'} kg</strong> (Verified Custody)
+                          </span>
+                        )}
+                      </div>
+                    </div>
                   </div>
-                  <div className="text-xs text-slate-600">
-                    Dispatch: <strong>75.20 kg</strong> → Receipt: <strong>75.05 kg</strong> (Variance: <strong className="text-emerald-700">-0.20% PASS</strong>)
-                  </div>
-                </div>
-              </div>
+                );
+              })()}
 
               {/* Node 6: Depot Aggregation Pooling */}
               <div className="relative">
@@ -691,19 +845,42 @@ export default function TraceabilityModule({ initialSearchQuery }) {
                   6
                 </div>
                 <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
-                    AGG • Depot Consignment Pooling &amp; Backward Lineage
-                  </span>
-                  <div className="font-extrabold text-slate-900 text-sm font-mono">
-                    Batch: {aggBatch?.id || 'AGG-AS-2026-01'} ({aggBatch?.depotName || 'Golaghat Aggregation Depot'})
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
+                      AGG • Depot Consignment &amp; Backward Lineage
+                    </span>
+                    <span className="text-[10px] font-mono text-slate-600 bg-white px-2 py-0.5 rounded border border-slate-200">
+                      Date: {aggBatch?.aggregationDate || formatTimelineDate(traceResult?.harvestBatch?.harvestTimestamp) || '—'}
+                    </span>
                   </div>
-                  <div className="text-xs text-slate-600">
-                    Pooled Batches: <strong>
-                      {aggBatch?.parentDetails?.length
-                        ? aggBatch.parentDetails.map(pd => `${pd.batchId} (${pd.farmer} • ${pd.weightKg}kg)`).join(' + ')
-                        : 'HBT-AS-2026-001 (Bhaben Saikia • 38.5kg) + HBT-AS-2026-002 (Tarun Chandra Das • 36.5kg)'}
-                    </strong> = {aggBatch?.totalWeightKg || 75.0} kg Distillation Charge
-                  </div>
+                  {aggBatch ? (
+                    <>
+                      <div className="font-extrabold text-slate-900 text-sm font-mono">
+                        Lot: {aggBatch.id} ({aggBatch.depotName || 'NERAMAC Cluster Depot'})
+                      </div>
+                      <div className="text-xs text-slate-600">
+                        Pooled Batches:{' '}
+                        <strong>
+                          {aggBatch.parentDetails?.length
+                            ? aggBatch.parentDetails.map(pd => `${pd.batchId} (${pd.farmer} • ${pd.weightKg}kg)`).join(' + ')
+                            : (traceResult?.harvestBatches || []).map(b => `${b.id} (${b.farmerName} • ${b.netWeightKg}kg)`).join(' + ')}
+                        </strong>{' '}
+                        = {aggBatch.totalWeightKg} kg Processing Charge
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <div className="font-extrabold text-slate-900 text-sm font-mono">
+                        Direct Harvest Batch: {traceResult?.harvestBatch?.id || distillation?.sourceBatchId || 'Single-Source Consignment'}
+                      </div>
+                      <div className="text-xs text-slate-600">
+                        Source Consignment:{' '}
+                        <strong>
+                          {(traceResult?.harvestBatches || []).map(b => `${b.id} (${b.farmerName} • ${b.netWeightKg}kg)`).join(' + ') || 'Verified Single-Grower Lot'}
+                        </strong>
+                      </div>
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -713,19 +890,43 @@ export default function TraceabilityModule({ initialSearchQuery }) {
                   7
                 </div>
                 <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
-                    DST • CPC Hydro-Distillation & Mass Balance
-                  </span>
-                  <div className="font-extrabold text-slate-900 text-sm font-mono">
-                    Distillation Run: DST-AS-2026-01 (NERAMAC CPC Golaghat Still #02)
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
+                      DST • CPC Processing &amp; Mass Balance
+                    </span>
+                    {distillation && (
+                      <span className="text-[10px] font-mono text-slate-600 bg-white px-2 py-0.5 rounded border border-slate-200">
+                        Charged: {distillation.chargeDate || '—'}
+                        {distillation.completionDate ? ` → Completed: ${distillation.completionDate}` : ''}
+                      </span>
+                    )}
                   </div>
-                  <div className="text-xs text-slate-600 font-mono bg-white p-2 rounded border border-slate-200">
-                    Input 75.0kg Wood = 245ml Pure Oud Oil + 18.5L Hydrosol + 68.2kg Spent Biomass (99.8% Balanced)
-                  </div>
+                  {distillation ? (
+                    <>
+                      <div className="font-extrabold text-slate-900 text-sm font-mono">
+                        Processing Run: {distillation.id} ({distillation.cpcName || 'NERAMAC Common Processing Centre'} • {distillation.stillId || 'CPC Unit'})
+                      </div>
+                      <div className="text-xs text-slate-600 font-mono bg-white p-2 rounded border border-slate-200">
+                        Input {distillation.inputWoodKg}kg Wood →{' '}
+                        {distillation.processingType === 'AGARWOOD_CHIPS'
+                          ? `${distillation.outputChipsKg}kg ${distillation.chipsGrade || 'Graded Chips'}`
+                          : distillation.processingType === 'RAW_WOOD'
+                          ? `${distillation.outputRawWoodKg}kg ${distillation.rawWoodGrade || 'Cleaned Raw Wood'}`
+                          : distillation.processingType === 'BY_PRODUCTS'
+                          ? `${(distillation.byProducts || []).map(bp => `${bp.quantity}${bp.unit} ${bp.name}`).join(', ') || 'By-Products'}`
+                          : `${distillation.outputPureOudOilMl}ml Pure Oud Oil + ${distillation.outputHydrosolLiters || 0}L Hydrosol + ${distillation.outputSpentBiomassKg || 0}kg Spent Biomass`}
+                        {' '}({distillation.massBalanceEfficiencyPercent || 99.5}% Balanced)
+                      </div>
+                    </>
+                  ) : (
+                    <div className="text-xs text-slate-500">
+                      Processing run pending or not yet assigned for this batch.
+                    </div>
+                  )}
                 </div>
               </div>
 
-              {/* Node 8: NABL Quality Testing & CoA Verification (without detailed chemical test results) */}
+              {/* Node 8: NABL Quality Testing & CoA Verification */}
               <div className="relative">
                 <div className="absolute -left-[35px] sm:-left-[43px] top-0 w-7 h-7 rounded-full bg-emerald-600 text-white flex items-center justify-center font-bold text-xs ring-4 ring-white shadow-xs">
                   8
@@ -735,18 +936,28 @@ export default function TraceabilityModule({ initialSearchQuery }) {
                     <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
                       LAB • NABL Accredited Quality Testing &amp; CoA
                     </span>
-                    <span className="text-[10px] font-mono font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded border border-emerald-300">
-                      ISO/IEC 17025 Certified
-                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(labTest?.testDate || labTest?.releaseDate) && (
+                        <span className="text-[10px] font-mono text-slate-600 bg-white px-2 py-0.5 rounded border border-slate-200">
+                          Tested: {labTest?.testDate || '—'}{labTest?.releaseDate ? ` • Released: ${labTest.releaseDate}` : ''}
+                        </span>
+                      )}
+                      <span className="text-[10px] font-mono font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded border border-emerald-300">
+                        ISO/IEC 17025 Certified
+                      </span>
+                    </div>
                   </div>
                   <div className="font-extrabold text-slate-900 text-sm font-mono">
-                    Certificate of Analysis: {labTest?.coaDocumentNumber || 'COA/NER/2026/0144'}
+                    Certificate of Analysis: {labTest?.coaDocumentNumber || product?.labCoaNumber || 'Pending Lab Certification'}
                   </div>
                   <div className="text-xs text-slate-600">
                     Facility: <strong>{labTest?.laboratoryName || 'NERAMAC Central Quality Assurance & NABL Analytical Facility, Jorhat'}</strong>
                   </div>
                   <div className="text-[11px] text-slate-500">
-                    Status: <strong className="text-emerald-700">{labTest?.qualityDecision === 'REJECTED' ? 'REJECTED' : 'APPROVED & RELEASED'}</strong>
+                    Status:{' '}
+                    <strong className={labTest?.qualityDecision === 'REJECTED' ? 'text-rose-700' : 'text-emerald-700'}>
+                      {labTest ? (labTest.qualityDecision === 'REJECTED' ? 'REJECTED' : 'APPROVED & RELEASED') : (distillation?.labReleaseStatus || 'PENDING')}
+                    </strong>
                     {labTest?.uploadedReportName ? ` • Report: ${labTest.uploadedReportName}` : ''}
                   </div>
                 </div>
@@ -758,14 +969,22 @@ export default function TraceabilityModule({ initialSearchQuery }) {
                   9
                 </div>
                 <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
-                    PCK • Serialized Finished Pack
-                  </span>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
+                      PCK • Serialized Finished Pack
+                    </span>
+                    {product?.packagingDate && (
+                      <span className="text-[10px] font-mono text-slate-600 bg-white px-2 py-0.5 rounded border border-slate-200">
+                        Packaged: {product.packagingDate}{product.expiryDate ? ` • Expiry: ${product.expiryDate}` : ''}
+                      </span>
+                    )}
+                  </div>
                   <div className="font-extrabold text-slate-900 text-sm font-mono">
                     Serial: {product?.serialNumber || searchInput}
                   </div>
                   <div className="text-xs text-slate-600">
-                    Packaging: <strong>12ml Pure Oud Flacon with Tamper-Evident Seal</strong>
+                    Packaging: <strong>{product?.productName || 'CPC Serialized Pack'}</strong>
+                    {product?.packagingDate ? ` • Packaged on ${product.packagingDate}` : ''}
                   </div>
                 </div>
               </div>
@@ -776,14 +995,23 @@ export default function TraceabilityModule({ initialSearchQuery }) {
                   10
                 </div>
                 <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-300 space-y-1">
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
-                    EBT / ELT • Final Commercial Destination
-                  </span>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">
+                      EBT / ELT • Commercial Allocation &amp; Destination
+                    </span>
+                    <span className="text-[10px] font-mono text-emerald-900 bg-white px-2 py-0.5 rounded border border-emerald-200">
+                      Date: {traceResult?.shipmentLot?.dispatchDate || exportBatch?.creationDate || traceResult?.domesticSale?.orderDate || product?.packagingDate || '—'}
+                    </span>
+                  </div>
                   <div className="font-extrabold text-slate-900 text-sm">
-                    {product?.destinationBuyer || 'Dubai Royal Fragrances LLC (Dubai, UAE)'}
+                    {product?.destinationBuyer ||
+                      exportBatch?.consigneeName ||
+                      traceResult?.domesticSale?.buyerName ||
+                      'In CPC Vault Stock (Available for Export / Domestic Allocation)'}
                   </div>
                   <div className="text-xs text-slate-700 font-mono">
-                    CITES Permit: {product?.citesPermitNo || 'CITES/IN/2026/EXP-441'} • Air Waybill: 098-88192410
+                    Status: {product?.status || 'IN_VAULT_STOCK'} • CITES Permit: {product?.citesPermitNo || exportBatch?.citesPermitNumber || 'CITES/IN/2026/EXP-441'}
+                    {traceResult?.shipmentLot?.airWaybillNumber ? ` • Air Waybill: ${traceResult.shipmentLot.airWaybillNumber}` : ''}
                   </div>
                 </div>
               </div>

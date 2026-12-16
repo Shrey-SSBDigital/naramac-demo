@@ -7,20 +7,12 @@ import { Search, RotateCcw, ShieldCheck, Bell, ChevronDown, Check, Sparkles, Bui
 import FacilityRegistryModal from '../common/FacilityRegistryModal';
 
 export default function EnterpriseNavbar({ activeModule, onSelectModule, onOpenTraceSearch, onToggleSidebar }) {
-  const { 
-    activeRole, 
-    setActiveRole, 
-    currentUser,
+  const {
+    activeRole,
     logout,
-    resetToInitialData, 
-    finishedProducts, 
-    harvestBatches, 
-    farmers
+    resetToInitialData
   } = useEnterprise();
   const navigate = useNavigate();
-  const [roleDropdownOpen, setRoleDropdownOpen] = useState(false);
-  const [navSearch, setNavSearch] = useState('');
-  const [showSearchSuggestions, setShowSearchSuggestions] = useState(false);
   const [showFacilitiesModal, setShowFacilitiesModal] = useState(false);
 
   const currentRole = USER_ROLES.find(r => r.id === activeRole) || USER_ROLES[1];
@@ -54,7 +46,7 @@ export default function EnterpriseNavbar({ activeModule, onSelectModule, onOpenT
               navigate({ to: '/overview' });
             }}
             className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-tr from-emerald-800 to-emerald-600 text-white flex items-center justify-center font-black text-sm sm:text-base shadow-sm ring-2 ring-emerald-500/20 hover:scale-105 transition flex-shrink-0"
-            title="Go to 26-Step Supply Chain Overview (/overview)"
+            title="Open Supply Chain Overview"
           >
             N
           </button>
@@ -80,7 +72,7 @@ export default function EnterpriseNavbar({ activeModule, onSelectModule, onOpenT
                     : 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
                 }`}
               >
-                Overview (/overview)
+                Overview
               </button>
               <span className="hidden md:inline-block text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300">
                 Assam & Tripura Clusters
@@ -105,32 +97,27 @@ export default function EnterpriseNavbar({ activeModule, onSelectModule, onOpenT
             <span>Facilities</span>
           </button>
 
-          {/* User Role Switcher Dropdown */}
-          <div className="relative">
-            <button
-              onClick={() => setRoleDropdownOpen(!roleDropdownOpen)}
-              className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-800 transition shadow-xs"
-            >
-              <div className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse" />
-              <div className="text-left hidden sm:block">
-                <span className="text-[9px] uppercase tracking-wider text-slate-400 block -mb-0.5">Role</span>
-                <span className="text-slate-900 font-extrabold">{currentRole.name}</span>
-              </div>
-            </button>
+          {/* Signed-in Role Indicator (Read-Only) */}
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold text-slate-800 shadow-xs">
+            <div className="w-2 h-2 rounded-full bg-emerald-600" />
+            <div className="text-left hidden sm:block">
+              <span className="text-[9px] uppercase tracking-wider text-slate-400 block -mb-0.5">Role</span>
+              <span className="text-slate-900 font-extrabold">{currentRole.name}</span>
+            </div>
           </div>
 
           {/* Reset Demo Data Button */}
           <button
             onClick={() => {
-              if (window.confirm('Reset all demo records back to clean initial dataset?')) {
+              if (window.confirm('Restore all portal records to their initial baseline state?')) {
                 resetToInitialData();
               }
             }}
-            title="Reset demo records to initial dataset"
+            title="Restore baseline records"
             className="flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-slate-600 bg-white border border-slate-200 hover:bg-slate-100 hover:text-slate-900 rounded-xl transition shadow-xs"
           >
             <RotateCcw className="w-3.5 h-3.5 text-slate-400" />
-            <span className="hidden sm:inline">Reset Demo</span>
+            <span className="hidden sm:inline">Reset Data</span>
           </button>
 
           {/* Sign Out / Exit to Login Page */}
@@ -139,7 +126,7 @@ export default function EnterpriseNavbar({ activeModule, onSelectModule, onOpenT
               logout();
               navigate({ to: '/' });
             }}
-            title="Sign out and return to enterprise login page (/)"
+            title="Sign out and return to the login portal"
             className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl transition shadow-xs"
           >
             <LogOut className="w-3.5 h-3.5 text-rose-600" />

@@ -29,6 +29,20 @@ export default function LaboratoryModule() {
     remarks: ''
   });
 
+  const openLabModal = () => {
+    const pendingRun = distillations.find(d => d.labReleaseStatus !== 'RELEASED') || distillations[0];
+    if (pendingRun) {
+      setForm(prev => ({
+        ...prev,
+        distillationRunId: pendingRun.id,
+        sourceBatchId: pendingRun.sourceBatchId || prev.sourceBatchId,
+        coaDocumentNumber: `COA/NER/2026/${Math.floor(1000 + Math.random() * 9000)}`
+      }));
+    }
+    setRemarksError('');
+    setIsModalOpen(true);
+  };
+
   const handleFileChange = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -155,7 +169,7 @@ export default function LaboratoryModule() {
 
         {activeRole !== 'NERAMAC_ADMIN' && (
           <button
-            onClick={() => setIsModalOpen(true)}
+            onClick={openLabModal}
             className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold rounded-xl shadow-xs transition"
           >
             <Plus className="w-4 h-4" />

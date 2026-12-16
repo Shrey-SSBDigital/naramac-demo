@@ -47,12 +47,9 @@ export default function EnterpriseSidebar({
 }) {
   const {
     activeRole,
-    setActiveRole,
     logout,
     farmers,
     farmerApplications,
-    pologens,
-    trees,
     harvests,
     movements,
     aggregations,
@@ -63,7 +60,6 @@ export default function EnterpriseSidebar({
     plantations
   } = useEnterprise();
 
-  const [roleSwitcherOpen, setRoleSwitcherOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -286,60 +282,21 @@ export default function EnterpriseSidebar({
           )}
         </div>
 
-        {/* Active Role Card & Dropdown Switcher */}
-        <div className="mt-2 relative">
-          <button
-            onClick={() => setRoleSwitcherOpen(!roleSwitcherOpen)}
-            className="w-full p-2 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg flex items-center justify-between text-left transition"
-          >
+        {/* Active Role Badge (Read-Only) */}
+        <div className="mt-2">
+          <div className="w-full p-2 bg-slate-50 border border-slate-200 rounded-lg flex items-center justify-between text-left">
             <div className="truncate pr-1">
               <div className="text-[9px] uppercase font-extrabold text-slate-400 tracking-wider">
-                Perspective (RBAC)
+                Active Role
               </div>
               <div className="text-xs font-bold text-slate-900 truncate">
                 {currentRoleConfig.name}
               </div>
             </div>
-            <div className="flex items-center gap-1 flex-shrink-0">
-              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
-                {currentRoleConfig.allowedModules.length} Mod
-              </span>
-              <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
-            </div>
-          </button>
-
-          {/* Role Dropdown */}
-          {roleSwitcherOpen && (
-            <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-xl z-50 p-1.5 max-h-72 overflow-y-auto">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-2 py-1">
-                Switch Stakeholder Role
-              </div>
-              {USER_ROLES.map(r => (
-                <button
-                  key={r.id}
-                  onClick={() => {
-                    setActiveRole(r.id);
-                    setRoleSwitcherOpen(false);
-                    const targetRoute = getDefaultRouteForRole(r.id);
-                    navigate({ to: targetRoute });
-                    if (onSelectModule) onSelectModule(targetRoute);
-                  }}
-                  className={`w-full text-left px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-between transition ${
-                    activeRole === r.id
-                      ? 'bg-emerald-600 text-white font-bold'
-                      : 'hover:bg-slate-100 text-slate-700'
-                  }`}
-                >
-                  <span className="truncate">{r.name}</span>
-                  <span className={`text-[9px] px-1.5 py-0.2 rounded font-mono ${
-                    activeRole === r.id ? 'bg-emerald-800 text-white' : 'bg-slate-100 text-slate-600'
-                  }`}>
-                    {r.badge}
-                  </span>
-                </button>
-              ))}
-            </div>
-          )}
+            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 flex-shrink-0">
+              {currentRoleConfig.allowedModules.length} Mod
+            </span>
+          </div>
         </div>
       </div>
 
@@ -409,7 +366,7 @@ export default function EnterpriseSidebar({
             >
               <div className="flex items-center gap-2">
                 <GitFork className="w-4 h-4 text-teal-700" />
-                <span>14-Step Flow Wizard</span>
+                <span>Guided Workflow Tour</span>
               </div>
               <ChevronRight className="w-3.5 h-3.5 text-teal-600" />
             </button>
@@ -428,7 +385,7 @@ export default function EnterpriseSidebar({
           className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg transition shadow-2xs"
         >
           <LogOut className="w-3.5 h-3.5 text-rose-600" />
-          <span>Sign Out / Switch Role</span>
+          <span>Sign Out</span>
         </button>
       </div>
     </aside>

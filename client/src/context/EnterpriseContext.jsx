@@ -127,7 +127,7 @@ export function EnterpriseProvider({ children }) {
   // Reset to original seed data via useStore
   const resetToInitialData = () => {
     store.resetStore();
-    addToast('Demo database restored to default initial state', 'info');
+    addToast('Portal data restored to initial baseline', 'info');
   };
 
   // Re-arm unharvested trees for a grower so the demo can be re-run indefinitely
@@ -178,6 +178,8 @@ export function EnterpriseProvider({ children }) {
     const lat = parseFloat(appData.latitude) || (appData.coordinates ? appData.coordinates[0] : 26.5204);
     const lng = parseFloat(appData.longitude) || (appData.coordinates ? appData.coordinates[1] : 93.9782);
 
+    const regDate = appData.registrationDate || appData.submissionDate || new Date().toISOString().split('T')[0];
+
     const newApp = {
       id,
       farmerName: appData.farmerName || 'Applicant Farmer',
@@ -207,7 +209,8 @@ export function EnterpriseProvider({ children }) {
       plantingYear: parseInt(appData.plantingYear) || 2020,
       plantationName: appData.plantationName || `${appData.farmerName}'s Agarwood Parcel`,
       status: 'SUBMITTED_PENDING_INSPECTION',
-      submissionDate: new Date().toISOString().split('T')[0],
+      registrationDate: regDate,
+      submissionDate: regDate,
       inspectionReport: null,
       approvalDetails: null
     };
@@ -285,7 +288,7 @@ export function EnterpriseProvider({ children }) {
       landAreaAcres: app.landAreaAcres,
       treeCount: app.estimatedTrees,
       status: 'ACTIVE',
-      registrationDate: new Date().toISOString().split('T')[0],
+      registrationDate: approvalData.registrationDate || app.registrationDate || app.submissionDate || new Date().toISOString().split('T')[0],
       verifiedBy: approvalData.approvedBy || 'NERAMAC-MD-01 (Managing Director)',
       coordinates: [homeLat, homeLng],
       latitude: homeLat,
@@ -368,11 +371,13 @@ export function EnterpriseProvider({ children }) {
         gbhCm: 68,
         heightMeters: 14.5,
         inoculationStatus: 'NOT_INOCULATED',
+        status: 'MATURE_GROWING',
         healthStatus: 'HEALTHY',
         coordinates: [lat, lng],
         gpsLatitude: lat,
         gpsLongitude: lng,
         geoVerified: true,
+        taggedDate: new Date().toISOString().split('T')[0],
         tagDate: new Date().toISOString().split('T')[0]
       };
       newTreesList = [newTree, ...newTreesList];
@@ -451,7 +456,7 @@ export function EnterpriseProvider({ children }) {
       coordinates: [lat, lng],
       gpsAccuracyMeters: farmerData.gpsAccuracyMeters || farmerData.gpsAccuracy || '± 4.5m',
       status: 'ACTIVE',
-      registrationDate: new Date().toISOString().split('T')[0],
+      registrationDate: farmerData.registrationDate || new Date().toISOString().split('T')[0],
       verifiedBy: 'NERAMAC Field Officer'
     };
     const updated = [newFarmer, ...farmers];
@@ -1326,7 +1331,35 @@ export function EnterpriseProvider({ children }) {
   const createDistillationRun = (runData) => {
     const pType = runData.processingType || 'AGARWOOD_OIL';
     const prefix = pType === 'AGARWOOD_CHIPS' ? 'CHP' : pType === 'RAW_WOOD' ? 'RAW' : pType === 'BY_PRODUCTS' ? 'BYP' : 'DST';
-    const id = `${prefix}-AS-2026-${String(distillations.length + 1).padStart(2, '0')}`;
+    const existingNums = distillations
+      .map(d => {
+        const m = d.id?.match(/-(\d+)$/);
+        return m ? parseInt(m[1], 10) : 0;
+      })
+      .filter(n => !Number.isNaN(n));
+    const nextRunNum = (existingNums.length ? Math.max(...existingNums) : distillations.length) + 1;
+    const id = `${prefix}-AS-2026-${String(nextRunNum).padStart(2, '0')}`;
+
+    const matchedAgg = aggregations.find(a => a.id === runData.sourceBatchId);
+    const matchedBatch = harvestBatches.find(b => b.id === runData.sourceBatchId);
+    const resolvedParentBatches = runData.parentHarvestBatches?.length
+      ? runData.parentHarvestBatches
+      : matchedAgg?.parentBatchIds?.length
+      ? matchedAgg.parentBatchIds
+      : matchedBatch
+      ? [matchedBatch.id]
+      : [];
+    const resolvedBatchesList = harvestBatches.filter(b => resolvedParentBatches.includes(b.id));
+    const resolvedParentFarmers = runData.parentFarmers?.length
+      ? runData.parentFarmers
+      : matchedAgg?.parentDetails?.length
+      ? [...new Set(matchedAgg.parentDetails.map(p => p.farmer).filter(Boolean))]
+      : resolvedBatchesList.length
+      ? [...new Set(resolvedBatchesList.map(b => b.farmerName).filter(Boolean))]
+      : [];
+    const firstFarmer = farmers.find(f => f.name === resolvedParentFarmers[0] || f.id === resolvedBatchesList[0]?.farmerId);
+    const resolvedCluster = runData.originCluster || firstFarmer?.cluster || matchedAgg?.depotName || 'Golaghat Cluster (Assam)';
+
     const woodIn = parseFloat(runData.inputWoodKg) || 0;
     const oilMl = pType === 'AGARWOOD_OIL' ? (parseFloat(runData.outputPureOudOilMl) || 0) : 0;
     const oilKg = parseFloat((oilMl * 0.00096).toFixed(3));
@@ -1347,6 +1380,10 @@ export function EnterpriseProvider({ children }) {
     const newRun = {
       id,
       processingType: pType,
+      sourceBatchType: matchedAgg ? 'AGGREGATION_BATCH' : (matchedBatch ? 'HARVEST_BATCH' : (runData.sourceBatchType || 'AGGREGATION_BATCH')),
+      parentHarvestBatches: resolvedParentBatches,
+      parentFarmers: resolvedParentFarmers,
+      originCluster: resolvedCluster,
       chargeDate: new Date().toISOString().split('T')[0],
       completionDate: new Date(Date.now() + 10 * 86400000).toISOString().split('T')[0],
       durationHours: pType === 'AGARWOOD_OIL' ? 240 : 48,
@@ -1476,9 +1513,23 @@ export function EnterpriseProvider({ children }) {
     const distill = distillations.find(d => d.id === distillationRunId);
     const pType = distill?.processingType || 'AGARWOOD_OIL';
     const agg = aggregations.find(a => a.id === distill?.sourceBatchId);
+    const linkedBatches = harvestBatches.filter(b =>
+      (agg?.parentBatchIds && agg.parentBatchIds.includes(b.id)) ||
+      (distill?.parentHarvestBatches && distill.parentHarvestBatches.includes(b.id)) ||
+      b.id === distill?.sourceBatchId
+    );
+    const linkedBatchIds = linkedBatches.map(b => b.id);
     const contributingFarmers = agg?.parentDetails?.length
-      ? [...new Set(agg.parentDetails.map(p => p.farmer))]
-      : (distill?.parentFarmers?.length ? distill.parentFarmers : ['Bhaben Saikia']);
+      ? [...new Set(agg.parentDetails.map(p => p.farmer).filter(Boolean))]
+      : distill?.parentFarmers?.length
+      ? distill.parentFarmers
+      : linkedBatches.length
+      ? [...new Set(linkedBatches.map(b => b.farmerName).filter(Boolean))]
+      : ['Bhaben Saikia'];
+
+    const primaryFarmer = farmers.find(f => f.name === contributingFarmers[0] || f.id === linkedBatches[0]?.farmerId);
+    const originCluster = distill?.originCluster || primaryFarmer?.cluster || 'Golaghat Cluster (Assam)';
+    const matchedLabTest = labTests.find(l => l.distillationRunId === distillationRunId || l.id === distill?.labSampleId);
 
     const isPooled = contributingFarmers.length > 1;
     const originFarmerMasked = isPooled
@@ -1491,7 +1542,12 @@ export function EnterpriseProvider({ children }) {
       ? `Consolidated Pool: ${contributingFarmers.join(' + ')}`
       : contributingFarmers[0];
 
-    const startIdx = finishedProducts.length + 1;
+    const maxExistingSeq = finishedProducts.reduce((max, p) => {
+      const m = p.serialNumber?.match(/(\d+)$/);
+      const num = m ? parseInt(m[1], 10) : 0;
+      return num > max ? num : max;
+    }, 0);
+    const startIdx = Math.max(finishedProducts.length, maxExistingSeq) + 1;
     const newPacks = [];
 
     for (let i = 0; i < flaconCount; i++) {
@@ -1507,12 +1563,15 @@ export function EnterpriseProvider({ children }) {
         serialNumber: sNo,
         productName,
         distillationRunId,
-        labCoaNumber: distill?.labSampleId ? `COA/NER/2026/${distill.labSampleId}` : 'COA/NER/2026/0144',
+        sourceBatchId: distill?.sourceBatchId || null,
+        parentHarvestBatches: linkedBatchIds,
+        labCoaNumber: matchedLabTest?.coaDocumentNumber || (distill?.labSampleId ? `COA/NER/2026/${distill.labSampleId}` : 'COA/NER/2026/0144'),
         volumeMl,
+        packUnit,
         grade: pType === 'AGARWOOD_CHIPS' ? (distill?.chipsGrade || 'Grade A Chips') : pType === 'RAW_WOOD' ? (distill?.rawWoodGrade || 'Cleaned Heartwood') : 'Royal Grade Assam Oud',
         packagingDate: new Date().toISOString().split('T')[0],
         expiryDate: new Date(Date.now() + 10 * 365 * 86400000).toISOString().split('T')[0],
-        originCluster: 'Golaghat Cluster (Assam)',
+        originCluster,
         originFarmerMasked,
         originFarmerFull,
         isPooledConsignment: isPooled,
@@ -1628,30 +1687,95 @@ export function EnterpriseProvider({ children }) {
     return newSale;
   };
 
+  // Extract normalized identifier from raw ID or full QR URL
+  const extractTraceIdentifier = (rawQuery) => {
+    if (!rawQuery || typeof rawQuery !== 'string') return '';
+    let value = rawQuery.trim();
+    try {
+      if (value.startsWith('http://') || value.startsWith('https://')) {
+        const parsedUrl = new URL(value);
+        const paramId =
+          parsedUrl.searchParams.get('batch') ||
+          parsedUrl.searchParams.get('serial') ||
+          parsedUrl.searchParams.get('id') ||
+          parsedUrl.searchParams.get('code') ||
+          parsedUrl.searchParams.get('q');
+        if (paramId) {
+          value = paramId;
+        } else if (parsedUrl.pathname.includes('/verify/')) {
+          value = parsedUrl.pathname.split('/verify/').pop();
+        } else {
+          const segments = parsedUrl.pathname.split('/').filter(Boolean);
+          if (segments.length) value = segments[segments.length - 1];
+        }
+      } else if (value.includes('/verify/')) {
+        value = value.split('/verify/').pop().split('?')[0].split('#')[0];
+      } else if (/[?&](batch|serial|id|code|q)=/i.test(value)) {
+        const queryPart = value.includes('?') ? value.split('?')[1] : value;
+        const params = new URLSearchParams(queryPart);
+        value =
+          params.get('batch') ||
+          params.get('serial') ||
+          params.get('id') ||
+          params.get('code') ||
+          params.get('q') ||
+          value;
+      }
+    } catch (e) {
+      // Fallback to raw string if URL parsing fails
+    }
+    return decodeURIComponent(value).replace(/^\/+|\/+$/g, '').trim().toUpperCase();
+  };
+
   // Global Forward & Backward Traceability Graph Resolver
   const resolveTraceability = (query) => {
-    if (!query) return null;
-    const cleanQuery = query.trim().toUpperCase();
+    const cleanQuery = extractTraceIdentifier(query);
+    if (!cleanQuery) return null;
 
-    // Check if query matches a finished product serial number
-    const product = finishedProducts.find(p => p.serialNumber.toUpperCase() === cleanQuery);
-    if (product) {
-      const distillation = distillations.find(d => d.id === product.distillationRunId);
-      const labTest = labTests.find(l => l.distillationRunId === product.distillationRunId);
-      const aggBatch = aggregations.find(a => a.id === distillation?.sourceBatchId);
-      const hbtBatches = harvestBatches.filter(h => {
-        if (aggBatch) return aggBatch.parentBatchIds.includes(h.id);
-        return distillation?.parentHarvestBatches?.includes(h.id);
-      });
-      const harvestIds = hbtBatches.map(b => b.harvestAuthId);
-      const harvestOps = harvests.filter(h => harvestIds.includes(h.id));
-      const treeIds = [...new Set(hbtBatches.map(b => b.treeId))];
-      const matchedTrees = trees.filter(t => treeIds.includes(t.id));
-      
-      const farmerIds = [...new Set([...matchedTrees.map(t => t.farmerId), ...hbtBatches.map(b => b.farmerId)].filter(Boolean))];
-      let matchedFarmers = farmers.filter(f => farmerIds.includes(f.id) || hbtBatches.some(b => b.farmerName === f.name));
-      
-      // Also look up contributing farmers from aggBatch.parentDetails
+    const buildLineageFromContext = ({
+      targetType,
+      product = null,
+      products = null,
+      distillation = null,
+      labTest = null,
+      aggBatch = null,
+      hbtBatches = [],
+      explicitHarvestOps = null,
+      explicitTrees = null,
+      explicitFarmers = null,
+      explicitExportBatch = null,
+      explicitDomesticSale = null
+    }) => {
+      const resolvedBatches = hbtBatches.filter(Boolean);
+      const batchIds = resolvedBatches.map(b => b.id);
+      const harvestIds = [...new Set(resolvedBatches.map(b => b.harvestAuthId || b.harvestId).filter(Boolean))];
+      const harvestOps = explicitHarvestOps || harvests.filter(h => harvestIds.includes(h.id));
+      const treeIds = [
+        ...new Set([
+          ...resolvedBatches.map(b => b.treeId),
+          ...harvestOps.map(h => h.treeId),
+          ...(explicitTrees || []).map(t => t.id)
+        ].filter(Boolean))
+      ];
+      const matchedTrees = explicitTrees || trees.filter(t => treeIds.includes(t.id));
+
+      const farmerIds = [
+        ...new Set([
+          ...matchedTrees.map(t => t.farmerId),
+          ...resolvedBatches.map(b => b.farmerId),
+          ...harvestOps.map(h => h.farmerId),
+          ...(explicitFarmers || []).map(f => f.id)
+        ].filter(Boolean))
+      ];
+      let matchedFarmers = explicitFarmers
+        ? [...explicitFarmers]
+        : farmers.filter(
+            f =>
+              farmerIds.includes(f.id) ||
+              resolvedBatches.some(b => b.farmerName === f.name) ||
+              harvestOps.some(h => h.farmerName === f.name)
+          );
+
       if (aggBatch?.parentDetails) {
         aggBatch.parentDetails.forEach(pd => {
           const f = farmers.find(farm => farm.name === pd.farmer || farm.id === pd.farmerId);
@@ -1669,168 +1793,316 @@ export function EnterpriseProvider({ children }) {
         });
       }
 
-      const matchedPlantations = plantations.filter(p => matchedFarmers.some(f => f.id === p.farmerId));
-      const matchedInocs = inoculations.filter(i => treeIds.includes(i.treeId));
-      const matchedMovements = movements.filter(m => m.batchId?.includes(product.exportBatchId) || m.batchId?.includes('AGG-AS-2026-01'));
-      const exportBatch = exportBatches.find(e => e.id === product.exportBatchId);
-      const shipmentLot = shipmentLots.find(s => s.exportBatchId === product.exportBatchId);
-      const domesticSale = domesticSales.find(d => d.id === product.domesticSaleId);
+      const matchedPlantations = plantations.filter(
+        p => matchedFarmers.some(f => f.id === p.farmerId) || resolvedBatches.some(b => b.plantationId === p.id)
+      );
+      const matchedInocs = inoculations.filter(
+        i => treeIds.includes(i.treeId) || matchedPlantations.some(p => p.id === i.plantationId)
+      );
+      const matchedMovements = movements.filter(
+        m =>
+          (aggBatch?.id && m.batchId === aggBatch.id) ||
+          batchIds.some(bId => m.batchId === bId || m.batchId?.includes(bId)) ||
+          (product?.exportBatchId && m.batchId?.includes(product.exportBatchId)) ||
+          (distillation?.sourceBatchId && m.batchId === distillation.sourceBatchId)
+      );
+      const matchedPermits = permits.filter(
+        pmt =>
+          treeIds.includes(pmt.treeId) ||
+          batchIds.includes(pmt.batchId) ||
+          harvestIds.includes(pmt.authorisationId)
+      );
+      const exportBatch =
+        explicitExportBatch ||
+        (product?.exportBatchId ? exportBatches.find(e => e.id === product.exportBatchId) : null) ||
+        (product?.serialNumber ? exportBatches.find(e => e.packSerialNumbers?.includes(product.serialNumber)) : null);
+      const shipmentLot = exportBatch ? shipmentLots.find(s => s.exportBatchId === exportBatch.id) : null;
+      const domesticSale =
+        explicitDomesticSale ||
+        (product?.domesticSaleId ? domesticSales.find(d => d.id === product.domesticSaleId) : null) ||
+        (product?.serialNumber ? domesticSales.find(d => d.packSerialNumbers?.includes(product.serialNumber)) : null);
 
       return {
+        targetType,
+        product,
+        products: products || (product ? [product] : []),
+        distillation,
+        labTest,
+        aggBatch,
+        aggregation: aggBatch,
+        harvestBatch: resolvedBatches[0] || null,
+        harvestBatches: resolvedBatches,
+        harvestOp: harvestOps[0] || null,
+        harvestOps,
+        trees: matchedTrees,
+        tree: matchedTrees[0] || null,
+        farmers: matchedFarmers,
+        farmer: matchedFarmers[0] || null,
+        plantations: matchedPlantations,
+        plantation: matchedPlantations[0] || null,
+        inoculation: matchedInocs[0] || null,
+        inoculations: matchedInocs,
+        movements: matchedMovements,
+        permits: matchedPermits,
+        exportBatch,
+        shipmentLot,
+        domesticSale
+      };
+    };
+
+    const resolveBatchesForDistillation = (distillation, aggBatch) => {
+      return harvestBatches.filter(h => {
+        if (aggBatch?.parentBatchIds?.length) return aggBatch.parentBatchIds.includes(h.id);
+        if (distillation?.parentHarvestBatches?.length) return distillation.parentHarvestBatches.includes(h.id);
+        if (distillation?.sourceBatchId) return h.id === distillation.sourceBatchId;
+        return false;
+      });
+    };
+
+    // 1. Finished Product Serial Number
+    const product = finishedProducts.find(p => p.serialNumber?.toUpperCase() === cleanQuery);
+    if (product) {
+      const distillation = distillations.find(d => d.id === product.distillationRunId) || null;
+      const labTest =
+        labTests.find(l => l.distillationRunId === product.distillationRunId || l.id === distillation?.labSampleId) || null;
+      const aggBatch =
+        aggregations.find(a => a.id === (distillation?.sourceBatchId || product.sourceBatchId)) || null;
+      let hbtBatches = resolveBatchesForDistillation(distillation, aggBatch);
+      if (hbtBatches.length === 0 && product.parentHarvestBatches?.length) {
+        hbtBatches = harvestBatches.filter(h => product.parentHarvestBatches.includes(h.id));
+      }
+      if (hbtBatches.length === 0 && product.sourceBatchId) {
+        hbtBatches = harvestBatches.filter(h => h.id === product.sourceBatchId);
+      }
+
+      return buildLineageFromContext({
         targetType: 'FINISHED_PRODUCT',
         product,
         distillation,
         labTest,
         aggBatch,
-        aggregation: aggBatch,
-        harvestBatches: hbtBatches,
-        harvestOps,
-        trees: matchedTrees,
-        tree: matchedTrees[0],
-        farmers: matchedFarmers,
-        farmer: matchedFarmers[0],
-        plantations: matchedPlantations,
-        plantation: matchedPlantations[0],
-        inoculations: matchedInocs,
-        movements: matchedMovements,
-        exportBatch,
-        shipmentLot,
-        domesticSale
-      };
+        hbtBatches
+      });
     }
 
-    // Check if query matches an aggregation batch ID
-    const agg = aggregations.find(a => a.id.toUpperCase() === cleanQuery);
+    // 2. Processing / Distillation Run ID (DST-..., CHP-..., RAW-..., BYP-...)
+    const matchedDistill = distillations.find(d => d.id?.toUpperCase() === cleanQuery);
+    if (matchedDistill) {
+      const aggBatch = aggregations.find(a => a.id === matchedDistill.sourceBatchId) || null;
+      const hbtBatches = resolveBatchesForDistillation(matchedDistill, aggBatch);
+      const labTest = labTests.find(l => l.distillationRunId === matchedDistill.id || l.id === matchedDistill.labSampleId) || null;
+      const prods = finishedProducts.filter(p => p.distillationRunId === matchedDistill.id);
+
+      return buildLineageFromContext({
+        targetType: 'DISTILLATION_RUN',
+        product: prods[0] || null,
+        products: prods,
+        distillation: matchedDistill,
+        labTest,
+        aggBatch,
+        hbtBatches
+      });
+    }
+
+    // 3. Laboratory Test ID, Sample Code, or CoA Document Number
+    const matchedLab = labTests.find(
+      l =>
+        l.id?.toUpperCase() === cleanQuery ||
+        l.sampleCode?.toUpperCase() === cleanQuery ||
+        l.coaDocumentNumber?.toUpperCase() === cleanQuery
+    );
+    if (matchedLab) {
+      const distillation = distillations.find(d => d.id === matchedLab.distillationRunId) || null;
+      const aggBatch = aggregations.find(a => a.id === (distillation?.sourceBatchId || matchedLab.sourceBatchId)) || null;
+      const hbtBatches = resolveBatchesForDistillation(distillation, aggBatch);
+      const prods = distillation ? finishedProducts.filter(p => p.distillationRunId === distillation.id) : [];
+
+      return buildLineageFromContext({
+        targetType: 'LAB_TEST',
+        product: prods[0] || null,
+        products: prods,
+        distillation,
+        labTest: matchedLab,
+        aggBatch,
+        hbtBatches
+      });
+    }
+
+    // 4. Aggregation Lot ID
+    const agg = aggregations.find(a => a.id?.toUpperCase() === cleanQuery);
     if (agg) {
-      const hbtBatches = harvestBatches.filter(h => agg.parentBatchIds.includes(h.id));
-      const treeIds = [...new Set(hbtBatches.map(b => b.treeId))];
-      const matchedTrees = trees.filter(t => treeIds.includes(t.id));
-      const farmerIds = [...new Set([...matchedTrees.map(t => t.farmerId), ...hbtBatches.map(b => b.farmerId)].filter(Boolean))];
-      let matchedFarmers = farmers.filter(f => farmerIds.includes(f.id) || hbtBatches.some(b => b.farmerName === f.name));
-      if (agg.parentDetails) {
-        agg.parentDetails.forEach(pd => {
-          const f = farmers.find(farm => farm.name === pd.farmer || farm.id === pd.farmerId);
-          if (f && !matchedFarmers.some(mf => mf.id === f.id)) {
-            matchedFarmers.push(f);
-          }
-        });
-      }
-      const distill = distillations.find(d => d.sourceBatchId === agg.id);
+      const hbtBatches = harvestBatches.filter(h => agg.parentBatchIds?.includes(h.id));
+      const distill = distillations.find(d => d.sourceBatchId === agg.id) || null;
       const lab = distill ? labTests.find(l => l.distillationRunId === distill.id) : null;
       const prods = distill ? finishedProducts.filter(p => p.distillationRunId === distill.id) : [];
 
-      return {
+      return buildLineageFromContext({
         targetType: 'AGGREGATION_BATCH',
-        aggBatch: agg,
-        aggregation: agg,
-        harvestBatches: hbtBatches,
-        trees: matchedTrees,
-        tree: matchedTrees[0],
-        farmers: matchedFarmers,
-        farmer: matchedFarmers[0],
+        product: prods[0] || null,
+        products: prods,
         distillation: distill,
         labTest: lab,
-        products: prods,
-        product: prods[0]
-      };
+        aggBatch: agg,
+        hbtBatches
+      });
     }
 
-    // Check if query matches a harvest batch ID
-    const batch = harvestBatches.find(b => b.id.toUpperCase() === cleanQuery);
+    // 5. Harvest Batch ID, Portable Printer Tag, or Transit Pass Number
+    const batch = harvestBatches.find(
+      b =>
+        b.id?.toUpperCase() === cleanQuery ||
+        b.portablePrinterTag?.toUpperCase() === cleanQuery ||
+        b.transitPassNumber?.toUpperCase() === cleanQuery
+    );
     if (batch) {
-      const tree = trees.find(t => t.id === batch.treeId);
-      const farmer = farmers.find(f => f.id === batch.farmerId) || farmers.find(f => f.name === batch.farmerName);
-      const plantation = plantations.find(p => p.id === batch.plantationId);
-      const harvestOp = harvests.find(h => h.id === batch.harvestAuthId);
-      const inoc = inoculations.find(i => i.treeId === batch.treeId);
-      const agg = aggregations.find(a => a.parentBatchIds.includes(batch.id));
-      const distill = distillations.find(d => d.sourceBatchId === agg?.id || d.parentHarvestBatches?.includes(batch.id));
-      const lab = labTests.find(l => l.distillationRunId === distill?.id);
-      const prods = finishedProducts.filter(p => p.distillationRunId === distill?.id);
-
-      return {
-        targetType: 'HARVEST_BATCH',
-        harvestBatch: batch,
-        harvestBatches: [batch],
-        tree,
-        trees: tree ? [tree] : [],
-        farmer,
-        farmers: farmer ? [farmer] : [],
-        plantation,
-        plantations: plantation ? [plantation] : [],
-        harvestOp,
-        inoculation: inoc,
-        aggregation: agg,
-        aggBatch: agg,
-        distillation: distill,
-        labTest: lab,
-        products: prods,
-        product: prods[0]
-      };
-    }
-
-    // Check if query matches a tree ID (e.g. TRE-AS-001 or TRE-AS-007)
-    const tree = trees.find(t => t.id.toUpperCase() === cleanQuery);
-    if (tree) {
-      const farmer = farmers.find(f => f.id === tree.farmerId) || farmers.find(f => f.name === tree.farmerName);
-      const plantation = plantations.find(p => p.id === tree.plantationId);
-      const hbtBatch = harvestBatches.find(b => b.treeId === tree.id);
-      const inoc = inoculations.find(i => i.treeId === tree.id);
-      const agg = hbtBatch ? aggregations.find(a => a.parentBatchIds.includes(hbtBatch.id)) : null;
-      const distill = agg ? distillations.find(d => d.sourceBatchId === agg.id) : null;
+      const aggBatch = aggregations.find(a => a.parentBatchIds?.includes(batch.id)) || null;
+      const distill =
+        distillations.find(
+          d =>
+            d.sourceBatchId === aggBatch?.id ||
+            d.sourceBatchId === batch.id ||
+            d.parentHarvestBatches?.includes(batch.id)
+        ) || null;
       const lab = distill ? labTests.find(l => l.distillationRunId === distill.id) : null;
       const prods = distill ? finishedProducts.filter(p => p.distillationRunId === distill.id) : [];
 
-      return {
-        targetType: 'TREE',
-        tree,
-        trees: [tree],
-        farmer,
-        farmers: farmer ? [farmer] : [],
-        plantation,
-        plantations: plantation ? [plantation] : [],
-        harvestBatch: hbtBatch,
-        harvestBatches: hbtBatch ? [hbtBatch] : [],
-        inoculation: inoc,
-        aggregation: agg,
-        aggBatch: agg,
+      return buildLineageFromContext({
+        targetType: 'HARVEST_BATCH',
+        product: prods[0] || null,
+        products: prods,
         distillation: distill,
         labTest: lab,
-        products: prods,
-        product: prods[0]
-      };
+        aggBatch,
+        hbtBatches: [batch]
+      });
     }
 
-    // Fallback: check farmer ID or Farmer Name (e.g. Tarun Chandra Das or Bhaben Saikia)
-    const farmer = farmers.find(f => f.id.toUpperCase() === cleanQuery || f.name.toUpperCase().includes(cleanQuery));
+    // 6. Harvest Application / Authorisation ID / DFO Sanction Order
+    const matchedHarvest = harvests.find(
+      h =>
+        h.id?.toUpperCase() === cleanQuery ||
+        h.harvestAuthorisationId?.toUpperCase() === cleanQuery ||
+        h.dfoSanctionNumber?.toUpperCase() === cleanQuery
+    );
+    if (matchedHarvest) {
+      const hbtBatches = harvestBatches.filter(
+        b => b.harvestAuthId === matchedHarvest.id || b.id === matchedHarvest.batchGeneratedId
+      );
+      const aggBatch = hbtBatches.length
+        ? aggregations.find(a => a.parentBatchIds?.some(pId => hbtBatches.some(b => b.id === pId)))
+        : null;
+      const distill =
+        distillations.find(
+          d =>
+            (aggBatch && d.sourceBatchId === aggBatch.id) ||
+            hbtBatches.some(b => d.sourceBatchId === b.id || d.parentHarvestBatches?.includes(b.id))
+        ) || null;
+      const lab = distill ? labTests.find(l => l.distillationRunId === distill.id) : null;
+      const prods = distill ? finishedProducts.filter(p => p.distillationRunId === distill.id) : [];
+
+      return buildLineageFromContext({
+        targetType: 'HARVEST_APPLICATION',
+        product: prods[0] || null,
+        products: prods,
+        distillation: distill,
+        labTest: lab,
+        aggBatch,
+        hbtBatches,
+        explicitHarvestOps: [matchedHarvest]
+      });
+    }
+
+    // 7. Export Batch ID or Batch Code
+    const matchedExport = exportBatches.find(
+      e => e.id?.toUpperCase() === cleanQuery || e.batchCode?.toUpperCase() === cleanQuery
+    );
+    if (matchedExport) {
+      const prods = finishedProducts.filter(
+        p => p.exportBatchId === matchedExport.id || matchedExport.packSerialNumbers?.includes(p.serialNumber)
+      );
+      const primaryProd = prods[0] || null;
+      const distillation = primaryProd ? distillations.find(d => d.id === primaryProd.distillationRunId) : null;
+      const labTest = distillation ? labTests.find(l => l.distillationRunId === distillation.id) : null;
+      const aggBatch = distillation ? aggregations.find(a => a.id === distillation.sourceBatchId) : null;
+      const hbtBatches = distillation ? resolveBatchesForDistillation(distillation, aggBatch) : [];
+
+      return buildLineageFromContext({
+        targetType: 'EXPORT_BATCH',
+        product: primaryProd,
+        products: prods,
+        distillation,
+        labTest,
+        aggBatch,
+        hbtBatches,
+        explicitExportBatch: matchedExport
+      });
+    }
+
+    // 8. Tree ID or Tree QR/RFID Tag
+    const tree = trees.find(
+      t =>
+        t.id?.toUpperCase() === cleanQuery ||
+        t.qrTagCode?.toUpperCase() === cleanQuery ||
+        t.rfidTag?.toUpperCase() === cleanQuery
+    );
+    if (tree) {
+      const hbtBatches = harvestBatches.filter(b => b.treeId === tree.id);
+      const agg = hbtBatches.length
+        ? aggregations.find(a => a.parentBatchIds?.some(pId => hbtBatches.some(b => b.id === pId)))
+        : null;
+      const distill =
+        distillations.find(
+          d =>
+            (agg && d.sourceBatchId === agg.id) ||
+            hbtBatches.some(b => d.sourceBatchId === b.id || d.parentHarvestBatches?.includes(b.id))
+        ) || null;
+      const lab = distill ? labTests.find(l => l.distillationRunId === distill.id) : null;
+      const prods = distill ? finishedProducts.filter(p => p.distillationRunId === distill.id) : [];
+
+      return buildLineageFromContext({
+        targetType: 'TREE',
+        product: prods[0] || null,
+        products: prods,
+        distillation: distill,
+        labTest: lab,
+        aggBatch: agg,
+        hbtBatches,
+        explicitTrees: [tree]
+      });
+    }
+
+    // 9. Farmer ID or Farmer Name
+    const farmer = farmers.find(
+      f => f.id?.toUpperCase() === cleanQuery || f.name?.toUpperCase().includes(cleanQuery)
+    );
     if (farmer) {
-      const farmerPlantations = plantations.filter(p => p.farmerId === farmer.id);
-      const farmerPologens = pologens.filter(p => p.farmerId === farmer.id);
-      const farmerTrees = trees.filter(t => t.farmerId === farmer.id);
       const farmerBatches = harvestBatches.filter(b => b.farmerId === farmer.id || b.farmerName === farmer.name);
       const batchIds = farmerBatches.map(b => b.id);
-      const agg = aggregations.find(a => a.parentBatchIds.some(pId => batchIds.includes(pId)));
-      const distill = agg ? distillations.find(d => d.sourceBatchId === agg.id) : null;
+      const agg = aggregations.find(a => a.parentBatchIds?.some(pId => batchIds.includes(pId))) || null;
+      const distill =
+        distillations.find(
+          d =>
+            (agg && d.sourceBatchId === agg.id) ||
+            batchIds.some(bId => d.sourceBatchId === bId || d.parentHarvestBatches?.includes(bId))
+        ) || null;
       const lab = distill ? labTests.find(l => l.distillationRunId === distill.id) : null;
       const prods = distill ? finishedProducts.filter(p => p.distillationRunId === distill.id) : [];
+      const farmerTrees = trees.filter(t => t.farmerId === farmer.id);
+      const farmerPologens = pologens.filter(p => p.farmerId === farmer.id);
 
       return {
-        targetType: 'FARMER',
-        farmer,
-        farmers: [farmer],
-        plantations: farmerPlantations,
-        plantation: farmerPlantations[0],
-        pologens: farmerPologens,
-        trees: farmerTrees,
-        tree: farmerTrees[0],
-        harvestBatches: farmerBatches,
-        harvestBatch: farmerBatches[0],
-        aggregation: agg,
-        aggBatch: agg,
-        distillation: distill,
-        labTest: lab,
-        products: prods,
-        product: prods[0]
+        ...buildLineageFromContext({
+          targetType: 'FARMER',
+          product: prods[0] || null,
+          products: prods,
+          distillation: distill,
+          labTest: lab,
+          aggBatch: agg,
+          hbtBatches: farmerBatches,
+          explicitTrees: farmerTrees,
+          explicitFarmers: [farmer]
+        }),
+        pologens: farmerPologens
       };
     }
 

@@ -34,7 +34,7 @@ export default function Header({ language, setLanguage, isOffline, setIsOffline,
                 </span>
               </h1>
               <span className="hidden sm:inline-block text-[11px] bg-slate-800 text-slate-400 px-2 py-0.5 rounded-full border border-slate-700">
-                v2.0 Demo
+                v2.0 Portal
               </span>
             </div>
             <p className="text-xs text-slate-400 truncate max-w-md sm:max-w-xl">

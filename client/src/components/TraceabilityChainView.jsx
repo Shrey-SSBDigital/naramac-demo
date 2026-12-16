@@ -32,10 +32,11 @@ export default function TraceabilityChainView({ chainData, translations }) {
       title: "Registered Farmer",
       entity: c.farmer?.name || "Bhaben Saikia",
       location: c.farmer?.village || "Golaghat, Assam",
+      date: c.farmer?.registrationDate || "2022-03-15",
       details: "Homestead geo-pinned. Consent recorded. Root identity.",
       badge: "ROOT",
       badgeColor: "bg-emerald-500/20 text-emerald-300 border-emerald-500/30",
-      meta: { "GPS Accuracy": c.farmer?.geoAccuracy, "Producer Group": c.farmer?.producerGroup }
+      meta: { "GPS Accuracy": c.farmer?.geoAccuracy, "Producer Group": c.farmer?.producerGroup, "Registered Date": c.farmer?.registrationDate || "2022-03-15" }
     },
     {
       code: "PLT",
@@ -43,10 +44,11 @@ export default function TraceabilityChainView({ chainData, translations }) {
       title: "Plantation Holding",
       entity: c.plantation?.name || "Saikia Heritage Holding",
       location: `${c.plantation?.areaHectares || 2.45} Hectares`,
+      date: c.plantation?.inspectionDate || "2022-04-18",
       details: "Geo-referenced boundary with 8 vertices. Verified land title.",
       badge: "SPATIAL",
       badgeColor: "bg-teal-500/20 text-teal-300 border-teal-500/30",
-      meta: { "Total Trees": c.plantation?.totalStandingTrees, "Mature Trees": c.plantation?.matureTreesCount }
+      meta: { "Total Trees": c.plantation?.totalStandingTrees, "Mature Trees": c.plantation?.matureTreesCount, "Verified Date": c.plantation?.inspectionDate || "2022-04-18" }
     },
     {
       code: "PLG",
@@ -54,10 +56,11 @@ export default function TraceabilityChainView({ chainData, translations }) {
       title: "POLOGEN (< 7 yrs)",
       entity: c.pologen?.blockName || "Block 3 (Nursery Block)",
       location: "4,850 sq. meters",
+      date: c.pologen?.walkedDate || "2023-02-10",
       details: "Young trees traced collectively as closed polygon.",
       badge: "AGE RULE",
       badgeColor: "bg-blue-500/20 text-blue-300 border-blue-500/30",
-      meta: { "Planting Year": c.pologen?.plantingYear, "Tree Count": c.pologen?.treeCount }
+      meta: { "Planting Year": c.pologen?.plantingYear, "Tree Count": c.pologen?.treeCount, "Walked Date": c.pologen?.walkedDate || "2023-02-10" }
     },
     {
       code: "TRE",
@@ -65,10 +68,11 @@ export default function TraceabilityChainView({ chainData, translations }) {
       title: "Mature Tree (≥ 7 yrs)",
       entity: `Tag: ${c.treeMatured?.treeTagNumber || "AS-GLG-TAG-8941"}`,
       location: "26.5204° N, 93.9743° E",
+      date: c.treeMatured?.taggedDate || "2022-05-10",
       details: "Individually tagged with QR seal. Girth: 68.5cm, Height: 14.2m.",
       badge: "POINT PIN",
       badgeColor: "bg-indigo-500/20 text-indigo-300 border-indigo-500/30",
-      meta: { "Age": `${c.treeMatured?.ageYears || 11.4} Years`, "Species": c.treeMatured?.species || "Aquilaria malaccensis" }
+      meta: { "Age": `${c.treeMatured?.ageYears || 11.4} Years`, "Species": c.treeMatured?.species || "Aquilaria malaccensis", "Tagged Date": c.treeMatured?.taggedDate || "2022-05-10" }
     },
     {
       code: "INO",
@@ -76,6 +80,7 @@ export default function TraceabilityChainView({ chainData, translations }) {
       title: "Inoculation Event",
       entity: c.inoculation?.method || "Drilling & Fungal Suspension",
       location: "36 injection points",
+      date: c.inoculation?.inoculationDate || "2023-04-18",
       details: "BioOud-Fungus Inoculant Strain ASM-4 (Batch #BAT-BIO-2023-094).",
       badge: "INDUCTIONS",
       badgeColor: "bg-purple-500/20 text-purple-300 border-purple-500/30",
@@ -87,10 +92,11 @@ export default function TraceabilityChainView({ chainData, translations }) {
       title: "DFO Harvest Authorisation",
       entity: `Order: ${c.harvestAuthorisation?.dfoOrderNumber || "FD/GLG/AGAR/2026/918"}`,
       location: "Golaghat Forest Division",
+      date: c.harvestAuthorisation?.dfoSanctionDate || "2026-06-18",
       details: "DFO approved felling order. Maker-Checker verified by NERAMAC.",
       badge: "STATUTORY",
       badgeColor: "bg-amber-500/20 text-amber-300 border-amber-500/30",
-      meta: { "Sanctioned Wt": `${c.harvestAuthorisation?.permittedQuantityKg || 190.0} kg`, "Officer": c.harvestAuthorisation?.dfoOfficialName || "Sri P. K. Baruah, IFS" }
+      meta: { "Sanctioned Wt": `${c.harvestAuthorisation?.permittedQuantityKg || 190.0} kg`, "Officer": c.harvestAuthorisation?.dfoOfficialName || "Sri P. K. Baruah, IFS", "Sanction Date": c.harvestAuthorisation?.dfoSanctionDate || "2026-06-18" }
     },
     {
       code: "HBT",
@@ -98,10 +104,11 @@ export default function TraceabilityChainView({ chainData, translations }) {
       title: "Harvest Batch (Field)",
       entity: `Net Wt: ${c.harvestBatch?.netWeightKg || 185.4} kg`,
       location: "6 Bags (Dergaon Scale)",
+      date: c.harvestBatch?.harvestDate || "2026-07-04",
       details: "Weighed on digital certified scale. Stump photo SHA-256 hashed.",
       badge: "MATERIAL",
       badgeColor: "bg-rose-500/20 text-rose-300 border-rose-500/30",
-      meta: { "Harvest Date": "2026-07-04", "Field Agent": c.harvestBatch?.fieldAgent }
+      meta: { "Harvest Date": c.harvestBatch?.harvestDate || "2026-07-04", "Field Agent": c.harvestBatch?.fieldAgent }
     },
     {
       code: "MOV",
@@ -109,10 +116,11 @@ export default function TraceabilityChainView({ chainData, translations }) {
       title: "Farm to Depot Transit",
       entity: `Variance: ${c.movementFarmToAggregator?.variancePercentage || -0.32}%`,
       location: "Vehicle AS-05-C-7281",
+      date: c.movementFarmToAggregator?.dispatchDate || "2026-07-05",
       details: "Dispatch 185.4 kg -> Receipt 184.8 kg. Variance within 1.5% limit.",
       badge: "CUSTODY",
       badgeColor: "bg-cyan-500/20 text-cyan-300 border-cyan-500/30",
-      meta: { "Transit Pass": c.movementFarmToAggregator?.transitPassPermitNo, "Tolerance": "PASSED (≤1.5%)" }
+      meta: { "Transit Pass": c.movementFarmToAggregator?.transitPassPermitNo, "Tolerance": "PASSED (≤1.5%)", "Transit Date": c.movementFarmToAggregator?.dispatchDate || "2026-07-05" }
     },
     {
       code: "AGG",
@@ -120,10 +128,11 @@ export default function TraceabilityChainView({ chainData, translations }) {
       title: "Aggregation Depot Lot",
       entity: `Pooled Wt: ${c.aggregationConsignment?.totalConsignmentWeightKg || 620.0} kg`,
       location: "Depot #4, Golaghat",
+      date: c.aggregationConsignment?.aggregationDate || "2026-07-07",
       details: "Pooled from 3 registered farms. Parent-child links preserved.",
       badge: "GENEALOGY",
       badgeColor: "bg-teal-500/20 text-teal-300 border-teal-500/30",
-      meta: { "Contributing Batches": "3 Harvest Batches", "Storage Bin": c.aggregationConsignment?.storageWarehouseBin }
+      meta: { "Contributing Batches": "3 Harvest Batches", "Storage Bin": c.aggregationConsignment?.storageWarehouseBin, "Aggregated Date": c.aggregationConsignment?.aggregationDate || "2026-07-07" }
     },
     {
       code: "DST",
@@ -131,10 +140,11 @@ export default function TraceabilityChainView({ chainData, translations }) {
       title: "CPC Distillation Run",
       entity: `Oil Yield: 1,480 ml (0.239%)`,
       location: "CPC #1 Still-03",
+      date: c.distillationBatch?.chargeDate || "2026-07-09",
       details: "Charged 620 kg wood -> 1,480 ml Oud Oil + 18.5L Hydrosol + 570 kg Spent residue.",
       badge: "MASS BALANCE",
       badgeColor: "bg-purple-500/20 text-purple-300 border-purple-500/30",
-      meta: { "Run Hours": "108 Hours", "Quarantine": "RELEASED" }
+      meta: { "Run Hours": "108 Hours", "Quarantine": "RELEASED", "Charge Date": c.distillationBatch?.chargeDate || "2026-07-09" }
     },
     {
       code: "LAB",
@@ -142,10 +152,11 @@ export default function TraceabilityChainView({ chainData, translations }) {
       title: "NABL Quality & Purity Test",
       entity: "NABL CoA Verified",
       location: "NABL Lab Guwahati",
+      date: c.labTest?.testDate || "2026-07-15",
       details: "Botanical species Aquilaria malaccensis confirmed. Certificate of Analysis verified.",
       badge: "VERIFIED",
       badgeColor: "bg-emerald-500/20 text-emerald-300 border-emerald-500/30",
-      meta: { "Species": "Aquilaria malaccensis", "CoA Ref": c.labTest?.testReportReference }
+      meta: { "Species": "Aquilaria malaccensis", "CoA Ref": c.labTest?.testReportReference, "Tested Date": c.labTest?.testDate || "2026-07-15" }
     },
     {
       code: "PMT",
@@ -153,10 +164,11 @@ export default function TraceabilityChainView({ chainData, translations }) {
       title: "Statutory CITES Clearance",
       entity: "CITES Appendix II",
       location: "MoEFCC / WCCB",
+      date: c.permit?.issueDate || "2026-07-16",
       details: "Legal non-detriment finding and international export certification.",
       badge: "COMPLIANCE",
       badgeColor: "bg-amber-500/20 text-amber-300 border-amber-500/30",
-      meta: { "Permit No": c.permit?.referenceNumber, "Validity": "Valid to 2027-01-15" }
+      meta: { "Permit No": c.permit?.referenceNumber, "Issued Date": c.permit?.issueDate || "2026-07-16", "Validity": "Valid to 2027-01-15" }
     },
     {
       code: "PCK",
@@ -164,10 +176,11 @@ export default function TraceabilityChainView({ chainData, translations }) {
       title: "Finished Serialised Pack",
       entity: "12 ml Crystal Flacon",
       location: "Serial: 0042 / 120",
+      date: c.pack?.packagingDate || "2026-07-18",
       details: "Cryptographically signed QR code resolving to NERAMAC official trust domain.",
       badge: "SCANNABLE QR",
       badgeColor: "bg-emerald-400 text-slate-950 font-bold",
-      meta: { "Tamper Seal": c.pack?.tamperEvidentSealId, "Status": "AUTHENTICATED" }
+      meta: { "Tamper Seal": c.pack?.tamperEvidentSealId, "Packaged Date": c.pack?.packagingDate || "2026-07-18", "Status": "AUTHENTICATED" }
     },
     {
       code: "EBT",
@@ -175,10 +188,11 @@ export default function TraceabilityChainView({ chainData, translations }) {
       title: "Commercial Export Batch",
       entity: "120 Units (1.44 Litres)",
       location: "Consignee: Dubai, UAE",
+      date: c.exportBatch?.creationDate || "2026-07-20",
       details: "Packed in climate-controlled international air shipment container.",
       badge: "COMMERCIAL",
       badgeColor: "bg-blue-500/20 text-blue-300 border-blue-500/30",
-      meta: { "Buyer": "Al-Majed Fragrance", "Country": "United Arab Emirates" }
+      meta: { "Buyer": "Al-Majed Fragrance", "Country": "United Arab Emirates", "Batch Date": c.exportBatch?.creationDate || "2026-07-20" }
     },
     {
       code: "ELT",
@@ -186,10 +200,11 @@ export default function TraceabilityChainView({ chainData, translations }) {
       title: "Terminal Export Consignment",
       entity: "Guwahati (GAU) -> Dubai (DXB)",
       location: "Airway Bill: AWB-618-9941",
+      date: c.exportLot?.dispatchDate || "2026-07-22",
       details: "Customs shipping bill cleared. Air cargo dispatched and verified.",
       badge: "DISPATCHED",
       badgeColor: "bg-violet-500/20 text-violet-300 border-violet-500/30",
-      meta: { "Shipping Bill": c.exportLot?.customsShippingBillNo, "Status": "DELIVERED" }
+      meta: { "Shipping Bill": c.exportLot?.customsShippingBillNo, "Dispatch Date": c.exportLot?.dispatchDate || "2026-07-22", "Status": "DELIVERED" }
     }
   ];
 
@@ -390,6 +405,11 @@ export default function TraceabilityChainView({ chainData, translations }) {
                 </div>
 
                 <div className="flex items-center gap-4 text-xs text-slate-500 font-mono">
+                  {step.date && (
+                    <span className="text-[11px] bg-slate-100 px-2 py-0.5 rounded border border-slate-200 text-slate-700">
+                      {step.date}
+                    </span>
+                  )}
                   <span className="hidden md:inline">{step.location}</span>
                   <span className={`${isSelected ? 'text-emerald-400 font-bold' : 'text-slate-500'}`}>
                     {isSelected ? 'SELECTED TARGET' : 'INSPECT'}

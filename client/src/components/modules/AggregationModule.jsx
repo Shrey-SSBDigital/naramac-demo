@@ -604,7 +604,7 @@ export default function AggregationModule() {
                   onChange={(e) => setIncludeAllBatches(e.target.checked)}
                   className="rounded text-emerald-600 focus:ring-emerald-500 h-3.5 w-3.5"
                 />
-                <span>Include already pooled batches (Demo Mode)</span>
+                <span>Include previously pooled batches</span>
               </label>
             </div>
 

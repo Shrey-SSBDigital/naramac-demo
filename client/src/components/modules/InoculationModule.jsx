@@ -6,7 +6,6 @@ import {
   Syringe,
   ShieldCheck,
   Plus,
-  Sparkles,
   AlertCircle,
   Camera,
   Video,
@@ -197,8 +196,7 @@ export default function InoculationModule() {
       setIsWebcamActive(false);
     } else {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-        addToast('Camera hardware API unavailable — generating simulated photo', 'warning');
-        generateFallbackPhoto();
+        addToast('Camera hardware unavailable — please upload a post-inoculation image file.', 'warning');
         return;
       }
       setIsCameraLoading(true);
@@ -217,8 +215,7 @@ export default function InoculationModule() {
       } catch (err) {
         console.error("Camera access failed:", err);
         setIsWebcamActive(false);
-        addToast(`Camera access failed: ${err.message || 'Permission denied'} — using high-resolution simulated photo`, 'warning');
-        generateFallbackPhoto();
+        addToast(`Camera access failed: ${err.message || 'Permission denied'}. Please upload an image file instead.`, 'warning');
       } finally {
         setIsCameraLoading(false);
       }
@@ -266,63 +263,6 @@ export default function InoculationModule() {
     stopWebcamStream();
     setIsWebcamActive(false);
     addToast('Post-inoculation photograph captured & SHA-256 sealed!', 'success');
-  };
-
-  // Fallback / Synthetic Photo Generator with Watermark
-  const generateFallbackPhoto = async () => {
-    const canvas = document.createElement('canvas');
-    canvas.width = 1280;
-    canvas.height = 720;
-    const ctx = canvas.getContext('2d');
-
-    // Draw realistic tree trunk / sapling grove with drilled injection ports
-    const grad = ctx.createLinearGradient(0, 0, 1280, 720);
-    grad.addColorStop(0, '#1c1917');
-    grad.addColorStop(0.5, '#292524');
-    grad.addColorStop(1, '#0c0a09');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 1280, 720);
-
-    // Bark / grove simulation
-    ctx.strokeStyle = 'rgba(120, 113, 108, 0.25)';
-    ctx.lineWidth = 3;
-    for (let i = 0; i < 24; i++) {
-      ctx.beginPath();
-      ctx.moveTo(100 + i * 45, 0);
-      ctx.bezierCurveTo(120 + i * 45, 300, 80 + i * 45, 500, 110 + i * 45, 720);
-      ctx.stroke();
-    }
-
-    // Drilled Inoculation Ports
-    for (let j = 0; j < 6; j++) {
-      const x = 320 + (j % 3) * 260;
-      const y = 220 + Math.floor(j / 3) * 180;
-      ctx.fillStyle = '#0f172a';
-      ctx.beginPath();
-      ctx.arc(x, y, 18, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#10b981';
-      ctx.lineWidth = 3;
-      ctx.stroke();
-
-      // Injection tube indicator
-      ctx.strokeStyle = 'rgba(52, 211, 153, 0.8)';
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x + 40, y + 60);
-      ctx.stroke();
-    }
-
-    // Overlay Watermark
-    stampInoculationWatermark(ctx, canvas.width, canvas.height);
-
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
-    const hash = await computeRealSha256(dataUrl);
-
-    setCapturedPhoto(dataUrl);
-    setPhotoSha(hash);
-    setForm(prev => ({ ...prev, photoUrl: dataUrl, photoHash: hash }));
-    addToast('Post-inoculation forensic photo generated with SHA-256 seal', 'info');
   };
 
   // Stamp Watermark on Canvas
@@ -1048,15 +988,6 @@ export default function InoculationModule() {
                     <Camera className="w-4 h-4" />
                   )}
                   <span>Open Camera to Capture Image</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={generateFallbackPhoto}
-                  className="px-3.5 py-2 bg-slate-800 hover:bg-slate-900 text-slate-100 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-xs"
-                >
-                  <Sparkles className="w-4 h-4 text-emerald-400" />
-                  <span>Generate Forensic Borehole Photo</span>
                 </button>
 
                 <button

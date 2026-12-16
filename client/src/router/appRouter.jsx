@@ -133,7 +133,7 @@ function RootLayout() {
   if (isLogin) {
     return (
       <FlowDemonstratorContext.Provider value={flowContextValue}>
-        <div className="min-h-screen bg-slate-900 text-slate-100 font-sans antialiased selection:bg-emerald-600 selection:text-white">
+        <div className="min-h-screen bg-slate-50 text-slate-900 font-sans antialiased selection:bg-emerald-600 selection:text-white">
           <Outlet />
           <Toast toasts={toasts} />
         </div>

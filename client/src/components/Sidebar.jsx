@@ -234,7 +234,7 @@ export default function Sidebar({
           /* CONTEXT CARD WHEN IN OTHER VIEWS */
           <div className="space-y-3 p-2 text-xs">
             <span className="text-[10px] text-slate-500 uppercase font-bold block mb-1">
-              Active Demonstration Mode:
+              Active Workspace Mode:
             </span>
             <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 shadow-xs">
               <span className="font-bold text-slate-900 block text-sm">
@@ -243,7 +243,7 @@ export default function Sidebar({
                 {viewMode === 'QR_PORTAL' && '📱 QR Verification Portal'}
               </span>
               <p className="text-[11px] text-slate-600 leading-relaxed">
-                {viewMode === 'GEO_STUDIO' && 'Demonstrate boundary perimeter walking for <7 yr saplings (POLOGEN) vs point geo-pinning for ≥7 yr mature trees with offline SQLite sync.'}
+                {viewMode === 'GEO_STUDIO' && 'Capture boundary perimeter walking for <7 yr saplings (POLOGEN) and point geo-pinning for ≥7 yr mature trees with offline SQLite sync.'}
                 {viewMode === 'TRACEABILITY' && 'Explore the single unbroken 15-identity graph from farmer homestead to international consumer flacon (RFP Section 3.2).'}
                 {viewMode === 'QR_PORTAL' && 'Scan bottle QR code to inspect authentic provenance, NABL GC-MS purity certificate, and verified supply chain audit.'}
               </p>

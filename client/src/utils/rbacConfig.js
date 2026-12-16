@@ -129,7 +129,8 @@ export const ROLE_PERMISSIONS = {
       'MOVEMENT_CPC_GATE_CHECK',
       'PROCESSING',
       'FINISHED_PRODUCTS',
-      'INVENTORY'
+      'INVENTORY',
+      'TRACEABILITY'
     ],
     responsibilities: [
       'Grading, chipping, and mechanical pulverization of aggregated agarwood logs',
@@ -196,7 +197,8 @@ export const ROLE_PERMISSIONS = {
       'SHIPMENT',
       'FINISHED_PRODUCTS',
       'DOMESTIC_SALES',
-      'PERMITS'
+      'PERMITS',
+      'TRACEABILITY'
     ],
     responsibilities: [
       'Assembly of Export Batches from released finished flacons and certified chips',

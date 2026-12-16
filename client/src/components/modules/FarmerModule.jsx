@@ -66,7 +66,8 @@ export default function FarmerModule({ onOpenGeoStudio, onOpenRegister }) {
     latitude: '26.520412',
     longitude: '93.978245',
     gpsAccuracy: '± 4.5m',
-    coordinates: [26.520412, 93.978245]
+    coordinates: [26.520412, 93.978245],
+    registrationDate: new Date().toISOString().split('T')[0]
   });
 
   const [isLocatingModal, setIsLocatingModal] = useState(false);
@@ -165,7 +166,8 @@ export default function FarmerModule({ onOpenGeoStudio, onOpenRegister }) {
       latitude: '26.520412',
       longitude: '93.978245',
       coordinates: [26.520412, 93.978245],
-      gpsAccuracy: '± 4.5m'
+      gpsAccuracy: '± 4.5m',
+      registrationDate: new Date().toISOString().split('T')[0]
     });
   };
 
@@ -236,6 +238,12 @@ export default function FarmerModule({ onOpenGeoStudio, onOpenRegister }) {
           <div className="text-[11px] text-slate-500">
             S/o {f.fatherName} • {f.village}
           </div>
+          {f.registrationDate && (
+            <div className="text-[10px] font-mono text-slate-500 mt-0.5 flex items-center gap-1">
+              <Calendar className="w-3 h-3 text-emerald-700" />
+              <span>Registered: {f.registrationDate}</span>
+            </div>
+          )}
         </div>
       )
     },
@@ -362,7 +370,7 @@ export default function FarmerModule({ onOpenGeoStudio, onOpenRegister }) {
                 className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs font-extrabold rounded-xl shadow-xs transition"
               >
                 <UserPlus className="w-4 h-4 text-emerald-700" />
-                <span>Full Registration Form (/farmer/register)</span>
+                <span>Open Registration Form</span>
               </button>
             )}
             <button
@@ -370,7 +378,7 @@ export default function FarmerModule({ onOpenGeoStudio, onOpenRegister }) {
               className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold rounded-xl shadow-xs transition"
             >
               <Plus className="w-4 h-4" />
-              <span>Quick Register Modal</span>
+              <span>Quick Register Farmer</span>
             </button>
           </div>
         )}
@@ -831,6 +839,7 @@ export default function FarmerModule({ onOpenGeoStudio, onOpenRegister }) {
                           <th className="p-2.5">Plantation</th>
                           <th className="p-2.5">Age & Girth</th>
                           <th className="p-2.5">GPS Latitude/Longitude</th>
+                          <th className="p-2.5">Tagged Date</th>
                           <th className="p-2.5">Inoculation</th>
                           <th className="p-2.5">Status</th>
                         </tr>
@@ -849,6 +858,9 @@ export default function FarmerModule({ onOpenGeoStudio, onOpenRegister }) {
                             </td>
                             <td className="p-2.5 font-mono text-[11px] text-slate-600">
                               {t.gpsLatitude.toFixed(4)}, {t.gpsLongitude.toFixed(4)}
+                            </td>
+                            <td className="p-2.5 font-mono text-[11px] text-slate-500">
+                              {t.taggedDate || t.tagDate || '—'}
                             </td>
                             <td className="p-2.5">
                               <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
@@ -924,7 +936,8 @@ export default function FarmerModule({ onOpenGeoStudio, onOpenRegister }) {
                     Registered under Assam Agarwood Policy 2020. Land tenure and tree assets certified by NERAMAC field inspection.
                   </p>
                   <div className="font-mono text-xs font-bold text-emerald-950 bg-white/80 p-2 rounded border border-emerald-200">
-                    Grower ID: {selectedFarmer.id} • Status: {selectedFarmer.status}
+                    Grower ID: {selectedFarmer.id} • Status: {selectedFarmer.status} • Registered: {selectedFarmer.registrationDate || '—'}
+                    {selectedFarmer.verifiedBy ? ` • Verified By: ${selectedFarmer.verifiedBy}` : ''}
                   </div>
                 </div>
               </div>
@@ -1229,7 +1242,7 @@ export default function FarmerModule({ onOpenGeoStudio, onOpenRegister }) {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div>
               <label className="block text-[11px] font-bold text-slate-700 mb-1">Phone Number</label>
               <input
@@ -1255,6 +1268,16 @@ export default function FarmerModule({ onOpenGeoStudio, onOpenRegister }) {
                 <option value="Kadamtala Cluster">Kadamtala Cluster (Tripura)</option>
                 <option value="Hojai / Golaghat">Hojai Cluster (Assam)</option>
               </select>
+            </div>
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 mb-1">Registration Date *</label>
+              <input
+                type="date"
+                required
+                value={farmerFormData.registrationDate}
+                onChange={(e) => setFarmerFormData({ ...farmerFormData, registrationDate: e.target.value })}
+                className="w-full px-3 py-2 border rounded-lg font-mono"
+              />
             </div>
             <div>
               <label className="block text-[11px] font-bold text-slate-700 mb-1">Estimated Trees</label>
