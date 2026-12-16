@@ -2,16 +2,34 @@
 
 @layer base {
   :root {
-    --font-sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+    --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   }
 
   body {
     background-color: #f8fafc !important;
     color: #0f172a !important;
     font-family: var(--font-sans);
+    letter-spacing: 0.03em;
+    line-height: 1.6;
     min-height: 100vh;
     overflow-x: hidden;
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, h4 {
+    letter-spacing: 0.015em;
+    line-height: 1.35;
+  }
+
+  button, input, select, textarea, th, td, label, p, span {
+    letter-spacing: inherit;
+  }
+
+  .font-mono {
+    font-family: var(--font-mono) !important;
+    letter-spacing: 0.04em;
   }
 }
 

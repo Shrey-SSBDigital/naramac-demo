@@ -311,21 +311,20 @@ export default function TraceabilityModule({ initialSearchQuery }) {
       if (collected.length > 1) return collected;
     }
 
-    return list;
+    return Array.from(new Map(list.filter(f => f?.id).map(f => [f.id, f])).values());
   }, [traceResult, aggBatch, distillation, farmers]);
 
   const isMultiGrowerPool = resolvedFarmers.length > 1;
 
   // Resolve all contributing trees
   const resolvedTrees = useMemo(() => {
-    const list = traceResult?.trees || (traceResult?.tree ? [traceResult.tree] : []);
-    if (list.length > 1) return list;
-    if (traceResult?.harvestBatches?.length > 1 && trees?.length) {
+    let list = traceResult?.trees || (traceResult?.tree ? [traceResult.tree] : []);
+    if (list.length <= 1 && traceResult?.harvestBatches?.length > 1 && trees?.length) {
       const treeIds = traceResult.harvestBatches.map(b => b.treeId);
       const matched = trees.filter(t => treeIds.includes(t.id));
-      if (matched.length > 1) return matched;
+      if (matched.length > 1) list = matched;
     }
-    return list;
+    return Array.from(new Map(list.filter(t => t?.id).map(t => [t.id, t])).values());
   }, [traceResult, trees]);
 
   return (
